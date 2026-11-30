@@ -3072,8 +3072,11 @@ if (window.updateHeaderStatus) {
           const isGuest  = layout.guests.has(u.id);
           const card = document.createElement("div");
           card.className = "dept-card" + (isLeader ? " leader" : "") + (isGuest ? " guest" : "");
+          const reportTo = layout.reportGuestOf?.get(u.id);
           card.title = isGuest
-            ? `${u.displayName || ""} – chef for afdelingen, men står selv i ${u.department || "ingen afdeling"}`
+            ? (reportTo
+                ? `${u.displayName || ""} – har ${reportTo.displayName || ""} som leder, men står selv i ${u.department || "ingen afdeling"}`
+                : `${u.displayName || ""} – chef for afdelingen, men står selv i ${u.department || "ingen afdeling"}`)
             : (u.displayName || "");
           const phone = bizPhone(u) || u.mobilePhone || "";
           card.innerHTML = `
@@ -3116,7 +3119,10 @@ if (window.updateHeaderStatus) {
     //    anden afdeling, tilføjes chefen først (med sin egen afdeling på kortet).
     //  - Derefter evt. andre ledere i afdelingen (medlemmer som er Manager for
     //    andre i samme afdeling), og så resten alfabetisk.
-    //  - Personer, som chefen har under sig i andre afdelinger, vises IKKE her.
+    //  - Er et medlem af afdelingen Manager for personer i ANDRE afdelinger
+    //    (fx servicechefen i Service over områdelederne), vises de personer
+    //    også her lige efter lederne – med deres egen afdeling på kortet.
+    //    De tæller ikke med i afdelingens antal.
     // Uden manager-data bruges titlen ("chef"/"leder") midlertidigt.
     // Afdelinger uden leder: alle står bare alfabetisk, og der tilføjes ingen chef.
     // (Kontor: to af personerne er toppen og har ingen Manager.)
@@ -3162,17 +3168,37 @@ if (window.updateHeaderStatus) {
         }
       }
 
-      // Andre ledere i afdelingen (Manager for andre i samme afdeling)
+      // Medarbejdere i andre afdelinger, som et medlem af afdelingen er Manager for
+      const crossOf = new Map();          // medlem-id -> [rapporter i andre afdelinger]
+      const reportGuestOf = new Map();    // rapport-id -> leder i denne afdeling
+      if (deptName !== "Uden afdeling") {
+        members.forEach(m => {
+          const list = (reportsOf.get(m.id) || [])
+            .filter(r => !memberIds.has(r.id) && r.id !== chefId && !reportGuestOf.has(r.id));
+          if (!list.length) return;
+          crossOf.set(m.id, list.sort(byName));
+          list.forEach(r => reportGuestOf.set(r.id, m));
+        });
+      }
+
+      // Andre ledere i afdelingen (Manager for andre i samme afdeling eller i andre afdelinger)
+      const nReports = u => (count.get(u.id) || 0) + (crossOf.get(u.id)?.length || 0);
       const subLeaders = members
-        .filter(u => u.id !== chefId && count.has(u.id))
-        .sort((a, b) => count.get(b.id) - count.get(a.id) || byName(a, b));
-      subLeaders.forEach(u => leaders.set(u.id, { rank: 1, reports: count.get(u.id) }));
+        .filter(u => u.id !== chefId && (count.has(u.id) || crossOf.has(u.id)))
+        .sort((a, b) => nReports(b) - nReports(a) || byName(a, b));
+      subLeaders.forEach(u => leaders.set(u.id, { rank: 1, reports: nReports(u) }));
+      if (chefId && crossOf.has(chefId) && leaders.has(chefId)) leaders.get(chefId).reports += crossOf.get(chefId).length;
       top.push(...subLeaders);
+
+      // Rapporterne fra andre afdelinger, i samme rækkefølge som deres ledere
+      top.slice().forEach(l => {
+        (crossOf.get(l.id) || []).forEach(r => { guests.add(r.id); top.push(r); });
+      });
 
       const topIds = new Set(top.map(u => u.id));
       const rest = members.filter(u => !topIds.has(u.id)).sort(byName);
 
-      return { top, rest, leaders, guests };
+      return { top, rest, leaders, guests, reportGuestOf };
     }
 
     function isLeaderTitle(u) {
