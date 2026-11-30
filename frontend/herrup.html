@@ -3114,7 +3114,8 @@ if (window.updateHeaderStatus) {
     }
 
     // Opstilling af én afdeling - KUN afdelingens egne medlemmer, plus chefen:
-    //  - Chefen = den person, som flest i afdelingen har som Manager i Entra.
+    //  - Chefen = den person, som flest i afdelingen har som Manager i Entra
+    //    (kun medarbejdere uden egne medarbejdere tæller – lederes chef trækkes ikke ind).
     //    Står chefen i afdelingen, rykkes han/hun først. Står chefen i en
     //    anden afdeling, tilføjes chefen først (med sin egen afdeling på kortet).
     //  - Derefter evt. andre ledere i afdelingen (medlemmer som er Manager for
@@ -3147,8 +3148,11 @@ if (window.updateHeaderStatus) {
       const memberIds = new Set(members.map(u => u.id));
 
       // Hvor mange i afdelingen har hver person som Manager?
+      // Ledere tæller ikke med her – ellers bliver lederens egen chef (fx
+      // direktøren over servicechefen) valgt som chef for afdelingen.
       const count = new Map();
       members.forEach(u => {
+        if (reportsOf.has(u.id)) return;
         if (u.managerId && u.managerId !== u.id) count.set(u.managerId, (count.get(u.managerId) || 0) + 1);
       });
 
