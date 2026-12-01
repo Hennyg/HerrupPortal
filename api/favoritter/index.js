@@ -9,16 +9,16 @@
 //   cr175_lch_favoritterid  (primær nøgle, autogenereret af Dataverse)
 //   cr175_lch_mail          (tekst — én række pr. bruger, lowercase mail/UPN)
 //   cr175_lch_favoritjson   (tekst — JSON med brugerens valg)
-//       Nyt format:  {"ids":["guid1","guid2"],"sektioner":["__mine","andet","lely favoritter"]}
+//       Nyt format:  {"ids":["guid1","guid2"],"sektioner":["andet","lely favoritter"],"sortering":{"andet":"az"}}
 //       Gammelt format (læses stadig): ["guid1","guid2"]
 //
-// GET  /api/favoritter          → { ids: [...], sektioner: [...] } for den indloggede bruger
-// PUT  /api/favoritter          → body { ids?: [...], sektioner?: [...] } — det, der sendes
+// GET  /api/favoritter          → { ids: [...], sektioner: [...], sortering: {...} } for den indloggede bruger
+// PUT  /api/favoritter          → body { ids?, sektioner?, sortering? } — det, der sendes
 //                                 med, overskrives; det, der ikke sendes, beholdes
 // POST /api/favoritter          → samme som PUT (nogle klienter foretrækker POST)
 //
-// "sektioner" er rækkefølgen af sektionerne på forsiden (nøgler i lowercase,
-// "__mine" = Mine favoritter).
+// "sektioner" er rækkefølgen af sektionerne på forsiden (nøgler i lowercase).
+// "sortering" er brugerens valgte sortering pr. sektion: az, za eller std.
 //
 // Miljøvariabler: DV_TENANT_ID, HerrupPortal_ClientID, HerrupPortal_ClientSecret, DV_HerrupPortal_URL
 
@@ -33,6 +33,17 @@ const JSONCOL = "cr175_lch_favoritjson";
 // vokser JSON-feltet ubegrænset.
 const MAX_IDS = 500;
 const MAX_SECTIONS = 50;
+const SORT_MODES = ["az", "za", "std"];
+
+function cleanSort(obj) {
+  const out = {};
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return out;
+  for (const [k, v] of Object.entries(obj).slice(0, MAX_SECTIONS)) {
+    const key = String(k).trim().toLowerCase().substring(0, 100);
+    if (key && SORT_MODES.includes(v)) out[key] = v;
+  }
+  return out;
+}
 
 function json(context, status, body) {
   context.res = { status, headers: { "Content-Type": "application/json; charset=utf-8" }, body };
@@ -143,10 +154,10 @@ const cleanList = (arr, max, lower = false) => Array.isArray(arr)
 function parseDataSafe(text) {
   try {
     const v = JSON.parse(text || "[]");
-    if (Array.isArray(v)) return { ids: cleanList(v, MAX_IDS), sektioner: [] };
-    return { ids: cleanList(v?.ids, MAX_IDS), sektioner: cleanList(v?.sektioner, MAX_SECTIONS, true) };
+    if (Array.isArray(v)) return { ids: cleanList(v, MAX_IDS), sektioner: [], sortering: {} };
+    return { ids: cleanList(v?.ids, MAX_IDS), sektioner: cleanList(v?.sektioner, MAX_SECTIONS, true), sortering: cleanSort(v?.sortering) };
   } catch {
-    return { ids: [], sektioner: [] };
+    return { ids: [], sektioner: [], sortering: {} };
   }
 }
 
@@ -165,20 +176,21 @@ module.exports = async function (context, req) {
 
     if (method === "GET") {
       const row = await findRowByMail(token, dvUrl, mail);
-      const data = row ? parseDataSafe(row[JSONCOL]) : { ids: [], sektioner: [] };
+      const data = row ? parseDataSafe(row[JSONCOL]) : { ids: [], sektioner: [], sortering: {} };
       return json(context, 200, data);
     }
 
     if (method === "PUT" || method === "POST") {
       const body = req.body || {};
       const row = await findRowByMail(token, dvUrl, mail);
-      const current = row ? parseDataSafe(row[JSONCOL]) : { ids: [], sektioner: [] };
+      const current = row ? parseDataSafe(row[JSONCOL]) : { ids: [], sektioner: [], sortering: {} };
 
       // Kun det, der sendes med, ændres – fx må et gem af stjerner ikke
       // nulstille sektionsrækkefølgen og omvendt.
       const data = {
         ids: Array.isArray(body.ids) ? cleanList(body.ids, MAX_IDS) : current.ids,
-        sektioner: Array.isArray(body.sektioner) ? cleanList(body.sektioner, MAX_SECTIONS, true) : current.sektioner
+        sektioner: Array.isArray(body.sektioner) ? cleanList(body.sektioner, MAX_SECTIONS, true) : current.sektioner,
+        sortering: body.sortering && typeof body.sortering === "object" ? { ...current.sortering, ...cleanSort(body.sortering) } : current.sortering
       };
 
       if (row) {
