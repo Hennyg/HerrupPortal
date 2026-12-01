@@ -9,6 +9,11 @@ const TRACKING_ENABLED = true;
 // centralt via /api/favoritter, så valget følger brugeren på tværs af enheder.
 let favoriteIds = new Set();
 let favSaveTimer = null;
+// Brugerens egen rækkefølge af sektionerne (nøgler i lowercase, "__mine" =
+// Mine favoritter). Gemmes sammen med favoritterne i /api/favoritter.
+let sectionOrder = [];
+let sectionSaveTimer = null;
+let allSectionKeys = [];     // alle sektioner brugeren kan se (sættes i init)
 // Sat af init() til dens lokale render(), så toggleFavorite() (som ligger
 // uden for init-closuren) kan bede om et gentegn efter en stjerne skifter.
 let rerenderMain = () => {};
@@ -19,6 +24,7 @@ async function loadFavorites() {
     if (!r.ok) { favoriteIds = new Set(); return; }
     const data = await r.json();
     favoriteIds = new Set(Array.isArray(data.ids) ? data.ids : []);
+    sectionOrder = Array.isArray(data.sektioner) ? data.sektioner : [];
   } catch {
     // Offline/fejl: ingen favoritter markeret ved denne indlæsning — påvirker
     // ikke resten af siden, og intet gemmes før brugeren selv klikker en stjerne.
@@ -186,6 +192,85 @@ function saveFavoritesDebounced() {
   }, 400);
 }
 
+function saveSectionOrderDebounced() {
+  clearTimeout(sectionSaveTimer);
+  sectionSaveTimer = setTimeout(async () => {
+    try {
+      await fetch("/api/favoritter", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sektioner: sectionOrder })
+      });
+    } catch (e) {
+      console.warn("Kunne ikke gemme rækkefølgen:", e);
+    }
+  }, 400);
+}
+
+// ── Sektioner: visningsnavn og rækkefølge ───────────────────────────────────
+// Kategorien hedder stadig "Andet" i Dataverse – den vises bare som "Apps".
+const MY_FAV_KEY = "__mine";
+function displayCategory(cat) {
+  const c = String(cat || "Andet").trim();
+  const l = c.toLowerCase();
+  if (l === "static apps") return "Web Apps";
+  if (l === "andet") return "Apps";
+  return c;
+}
+const sectionKey = cat => String(cat || "Andet").trim().toLowerCase();
+
+// Standard: Mine favoritter, Lely favoritter, resten alfabetisk (på visningsnavn).
+// Brugerens gemte rækkefølge går forud; nye sektioner kommer på deres
+// standardplads efter de gemte.
+function orderSectionKeys(keys, labelOf) {
+  const def = [...keys].sort((a, b) => {
+    const rank = k => (k === MY_FAV_KEY ? 0 : k === "lely favoritter" ? 1 : 2);
+    return rank(a) - rank(b) || labelOf(a).localeCompare(labelOf(b), "da");
+  });
+  const saved = sectionOrder.filter(k => def.includes(k));
+  return [...saved, ...def.filter(k => !saved.includes(k))];
+}
+
+function moveSection(key, dir) {
+  const labels = new Map(allSectionKeys.map(k => [k, k === MY_FAV_KEY ? "Mine favoritter" : displayCategory(k)]));
+  const order = orderSectionKeys(allSectionKeys, k => labels.get(k) || k);
+  const i = order.indexOf(key), j = i + dir;
+  if (i < 0 || j < 0 || j >= order.length) return;
+  [order[i], order[j]] = [order[j], order[i]];
+  sectionOrder = order;
+  saveSectionOrderDebounced();
+  rerenderMain();
+  // Behold sektionen i synsfeltet efter flytningen
+  requestAnimationFrame(() => document.querySelector(`[data-section-key="${CSS.escape(key)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+}
+
+// Pile til højre på den røde linje (stilen lægges ind her, så app.css ikke skal ændres)
+(function injectSectionMoveCss() {
+  if (document.getElementById("sectionMoveCss")) return;
+  const st = document.createElement("style");
+  st.id = "sectionMoveCss";
+  st.textContent = `
+    .sectionBar { position:relative; }
+    .sectionMove { position:absolute; right:10px; top:50%; transform:translateY(-50%); display:flex; gap:4px; line-height:1; }
+    .sectionMoveBtn { width:30px; height:30px; border-radius:8px; border:1px solid rgba(0,0,0,.15); background:rgba(255,255,255,.75);
+      color:#333; font-size:12px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; padding:0; }
+    .sectionMoveBtn:hover { background:#fff; }
+    .sectionMoveBtn:focus-visible { outline:2px solid #111827; outline-offset:1px; }
+    @media (max-width:640px) { .sectionMoveBtn { width:26px; height:26px; } .sectionMove { right:6px; } }`;
+  document.head.appendChild(st);
+})();
+// Pile til højre på den røde linje
+function sectionBarHTML(label, key) {
+  return `
+    <div class="accent-bar sectionBar" style="margin-bottom:10px;">
+      <span>${esc(label)}</span>
+      <span class="sectionMove">
+        <button type="button" class="sectionMoveBtn" data-move="${esc(key)}" data-dir="-1" title="Flyt ${esc(label)} op" aria-label="Flyt ${esc(label)} op">▲</button>
+        <button type="button" class="sectionMoveBtn" data-move="${esc(key)}" data-dir="1" title="Flyt ${esc(label)} ned" aria-label="Flyt ${esc(label)} ned">▼</button>
+      </span>
+    </div>`;
+}
+
 function toggleFavorite(id) {
   if (!id) return;
   if (favoriteIds.has(id)) favoriteIds.delete(id);
@@ -317,7 +402,7 @@ function setSelectOptions(selectEl, options, { includeEmpty = true, emptyText = 
   options.forEach(v => {
     const o = document.createElement("option");
     o.value = v;
-    o.textContent = v;
+    o.textContent = selectEl.id === "categoryFilter" ? displayCategory(v) : v;
     selectEl.appendChild(o);
   });
 }
@@ -877,14 +962,15 @@ function renderFavGroupHTML(groupName, links, key) {
 
 function renderCategorySectionHTML(categoryName, links, sectionIndex) {
   const rawCat = categoryName || "Andet";
-  const cat = rawCat.toLowerCase() === "static apps" ? "Web Apps" : rawCat;
+  const cat = displayCategory(rawCat);
+  const key = sectionKey(rawCat);
   const isFav = cat.toLowerCase() === "lely favoritter";
   if (isFav) {
     const byGroup = groupBy(links, x => normKey(x.group) || "Uden gruppe");
     const groups = Array.from(byGroup.entries()).sort((a, b) => a[0].localeCompare(b[0], "da"));
     return `
-      <section class="section">
-        <div class="accent-bar" style="margin-bottom:10px;">${esc(cat)}</div>
+      <section class="section" data-section-key="${esc(key)}">
+        ${sectionBarHTML(cat, key)}
         <div class="sectionBody">
           ${groups.map(([g, ls], i) => renderFavGroupHTML(g, ls, `${sectionIndex}_${i}`)).join("")}
         </div>
@@ -892,8 +978,8 @@ function renderCategorySectionHTML(categoryName, links, sectionIndex) {
     `;
   }
   return `
-    <section class="section">
-      <div class="accent-bar" style="margin-bottom:10px;">${esc(cat)}</div>
+    <section class="section" data-section-key="${esc(key)}">
+      ${sectionBarHTML(cat, key)}
       <div class="sectionBody">
         <div class="grid">${(ALPHA_CATEGORIES.includes(cat.toLowerCase()) ? sortLinksAlpha(links) : sortLinks(links)).map(renderTileHTML).join("")}</div>
       </div>
@@ -910,8 +996,8 @@ function renderMyFavoritesSectionHTML(links) {
     ? `<div class="grid">${sortLinks(links).map(renderTileHTML).join("")}</div>`
     : `<div class="muted" style="padding:.4rem 0 .2rem">Klik på stjernen ☆ på et link for at samle dine mest brugte her.</div>`;
   return `
-    <section class="section" id="mineFavoritterSection">
-      <div class="accent-bar" style="margin-bottom:10px;">Mine favoritter</div>
+    <section class="section" id="mineFavoritterSection" data-section-key="${MY_FAV_KEY}">
+      ${sectionBarHTML("Mine favoritter", MY_FAV_KEY)}
       <div class="sectionBody">${body}</div>
     </section>
   `;
@@ -961,15 +1047,27 @@ function renderSections(items, myFavItems) {
   const root = document.getElementById("sections");
   if (!root) return;
   const byCat = groupBy(items, x => normKey(x.category) || "Andet");
-  const entries = Array.from(byCat.entries()).sort((a, b) => {
-    const an = a[0].toLowerCase(), bn = b[0].toLowerCase();
-    if (an === "lely favoritter" && bn !== "lely favoritter") return -1;
-    if (bn === "lely favoritter" && an !== "lely favoritter") return 1;
-    return a[0].localeCompare(b[0], "da");
+  const html = new Map();
+  html.set(MY_FAV_KEY, renderMyFavoritesSectionHTML(myFavItems || []));
+  const labels = new Map([[MY_FAV_KEY, "Mine favoritter"]]);
+  Array.from(byCat.entries()).forEach(([cat, links], i) => {
+    const k = sectionKey(cat);
+    labels.set(k, displayCategory(cat));
+    html.set(k, renderCategorySectionHTML(cat, links, i));
   });
-  const catHTML = entries.map(([cat, links], i) => renderCategorySectionHTML(cat, links, i)).join("");
-  const favHTML = renderMyFavoritesSectionHTML(myFavItems || []);
-  root.innerHTML = favHTML + catHTML;
+  // Rækkefølge ud fra ALLE sektioner (også dem et filter skjuler), så pilene
+  // flytter i forhold til den fulde liste
+  const order = orderSectionKeys(allSectionKeys.length ? allSectionKeys : [...html.keys()], k => labels.get(k) || displayCategory(k));
+  const shown = [...order.filter(k => html.has(k)), ...[...html.keys()].filter(k => !order.includes(k))];
+  root.innerHTML = shown.map(k => html.get(k)).join("");
+
+  // Skjul ▲ på den øverste og ▼ på den nederste sektion
+  const first = order[0], last = order[order.length - 1];
+  root.querySelectorAll(".sectionMoveBtn").forEach(b => {
+    const k = b.dataset.move, dir = Number(b.dataset.dir);
+    b.style.visibility = (dir < 0 && k === first) || (dir > 0 && k === last) ? "hidden" : "";
+    b.addEventListener("click", e => { e.preventDefault(); moveSection(k, dir); });
+  });
   wireAccordions(root);
   wireTileTracking(root);
   wireFavoriteStars(root);
@@ -1080,6 +1178,7 @@ function renderSections(items, myFavItems) {
     .sort((a, b) => (a.sort ?? 1000) - (b.sort ?? 1000));
 
   const categories = uniq(itemsAll.map(x => x.category));
+  allSectionKeys = [MY_FAV_KEY, ...uniq(itemsAll.map(x => sectionKey(normKey(x.category) || "Andet")))];
   const groups = uniq(itemsAll.map(x => x.group).filter(Boolean));
 
   // De 2 "primære app"-bokse i toppen af siden — uafhængige af søgning/

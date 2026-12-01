@@ -8,11 +8,17 @@
 //   Sætnavn (bruges i URL'en): cr175_lch_favoritters
 //   cr175_lch_favoritterid  (primær nøgle, autogenereret af Dataverse)
 //   cr175_lch_mail          (tekst — én række pr. bruger, lowercase mail/UPN)
-//   cr175_lch_favoritjson   (tekst — JSON-array af portallink-id'er, fx ["guid1","guid2"])
+//   cr175_lch_favoritjson   (tekst — JSON med brugerens valg)
+//       Nyt format:  {"ids":["guid1","guid2"],"sektioner":["__mine","andet","lely favoritter"]}
+//       Gammelt format (læses stadig): ["guid1","guid2"]
 //
-// GET  /api/favoritter          → { ids: [...] } for den indloggede bruger
-// PUT  /api/favoritter          → body { ids: [...] } — overskriver hele listen
+// GET  /api/favoritter          → { ids: [...], sektioner: [...] } for den indloggede bruger
+// PUT  /api/favoritter          → body { ids?: [...], sektioner?: [...] } — det, der sendes
+//                                 med, overskrives; det, der ikke sendes, beholdes
 // POST /api/favoritter          → samme som PUT (nogle klienter foretrækker POST)
+//
+// "sektioner" er rækkefølgen af sektionerne på forsiden (nøgler i lowercase,
+// "__mine" = Mine favoritter).
 //
 // Miljøvariabler: DV_TENANT_ID, HerrupPortal_ClientID, HerrupPortal_ClientSecret, DV_HerrupPortal_URL
 
@@ -26,6 +32,7 @@ const JSONCOL = "cr175_lch_favoritjson";
 // Fornuftig øvre grænse — beskytter mod at et korrupt/ondsindet payload
 // vokser JSON-feltet ubegrænset.
 const MAX_IDS = 500;
+const MAX_SECTIONS = 50;
 
 function json(context, status, body) {
   context.res = { status, headers: { "Content-Type": "application/json; charset=utf-8" }, body };
@@ -91,7 +98,7 @@ async function findRowByMail(token, dvUrl, mail) {
   return (j.value && j.value[0]) || null;
 }
 
-async function createRow(token, dvUrl, mail, ids) {
+async function createRow(token, dvUrl, mail, data) {
   const r = await fetch(`${dvUrl}/api/data/v9.2/${TABLE}`, {
     method: "POST",
     headers: {
@@ -101,7 +108,7 @@ async function createRow(token, dvUrl, mail, ids) {
       "Content-Type": "application/json",
       Accept: "application/json"
     },
-    body: JSON.stringify({ [MAILCOL]: mail, [JSONCOL]: JSON.stringify(ids) })
+    body: JSON.stringify({ [MAILCOL]: mail, [JSONCOL]: JSON.stringify(data) })
   });
   if (!r.ok) {
     const j = await r.json().catch(() => ({}));
@@ -109,7 +116,7 @@ async function createRow(token, dvUrl, mail, ids) {
   }
 }
 
-async function updateRow(token, dvUrl, recordId, ids) {
+async function updateRow(token, dvUrl, recordId, data) {
   const r = await fetch(`${dvUrl}/api/data/v9.2/${TABLE}(${recordId})`, {
     method: "PATCH",
     headers: {
@@ -119,7 +126,7 @@ async function updateRow(token, dvUrl, recordId, ids) {
       "Content-Type": "application/json",
       Accept: "application/json"
     },
-    body: JSON.stringify({ [JSONCOL]: JSON.stringify(ids) })
+    body: JSON.stringify({ [JSONCOL]: JSON.stringify(data) })
   });
   if (!r.ok) {
     const j = await r.json().catch(() => ({}));
@@ -127,12 +134,19 @@ async function updateRow(token, dvUrl, recordId, ids) {
   }
 }
 
-function parseIdsSafe(text) {
+const cleanList = (arr, max, lower = false) => Array.isArray(arr)
+  ? [...new Set(arr.filter(x => typeof x === "string" && x.trim())
+      .map(x => lower ? x.trim().toLowerCase().substring(0, 100) : x.trim()))].slice(0, max)
+  : [];
+
+// Læser både det gamle format (et array af id'er) og det nye ({ ids, sektioner })
+function parseDataSafe(text) {
   try {
-    const arr = JSON.parse(text || "[]");
-    return Array.isArray(arr) ? arr.filter(x => typeof x === "string" && x.trim()) : [];
+    const v = JSON.parse(text || "[]");
+    if (Array.isArray(v)) return { ids: cleanList(v, MAX_IDS), sektioner: [] };
+    return { ids: cleanList(v?.ids, MAX_IDS), sektioner: cleanList(v?.sektioner, MAX_SECTIONS, true) };
   } catch {
-    return [];
+    return { ids: [], sektioner: [] };
   }
 }
 
@@ -151,23 +165,28 @@ module.exports = async function (context, req) {
 
     if (method === "GET") {
       const row = await findRowByMail(token, dvUrl, mail);
-      const ids = row ? parseIdsSafe(row[JSONCOL]) : [];
-      return json(context, 200, { ids });
+      const data = row ? parseDataSafe(row[JSONCOL]) : { ids: [], sektioner: [] };
+      return json(context, 200, data);
     }
 
     if (method === "PUT" || method === "POST") {
       const body = req.body || {};
-      const ids = Array.isArray(body.ids)
-        ? body.ids.filter(x => typeof x === "string" && x.trim()).slice(0, MAX_IDS)
-        : [];
-
       const row = await findRowByMail(token, dvUrl, mail);
+      const current = row ? parseDataSafe(row[JSONCOL]) : { ids: [], sektioner: [] };
+
+      // Kun det, der sendes med, ændres – fx må et gem af stjerner ikke
+      // nulstille sektionsrækkefølgen og omvendt.
+      const data = {
+        ids: Array.isArray(body.ids) ? cleanList(body.ids, MAX_IDS) : current.ids,
+        sektioner: Array.isArray(body.sektioner) ? cleanList(body.sektioner, MAX_SECTIONS, true) : current.sektioner
+      };
+
       if (row) {
-        await updateRow(token, dvUrl, row[IDCOL], ids);
+        await updateRow(token, dvUrl, row[IDCOL], data);
       } else {
-        await createRow(token, dvUrl, mail, ids);
+        await createRow(token, dvUrl, mail, data);
       }
-      return json(context, 200, { ok: true, ids });
+      return json(context, 200, { ok: true, ...data });
     }
 
     return json(context, 405, { error: "method_not_allowed" });
