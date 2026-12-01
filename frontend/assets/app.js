@@ -981,7 +981,7 @@ function renderCategorySectionHTML(categoryName, links, sectionIndex) {
     <section class="section" data-section-key="${esc(key)}">
       ${sectionBarHTML(cat, key)}
       <div class="sectionBody">
-        <div class="grid">${(ALPHA_CATEGORIES.includes(cat.toLowerCase()) ? sortLinksAlpha(links) : sortLinks(links)).map(renderTileHTML).join("")}</div>
+        <div class="grid">${(ALPHA_CATEGORIES.includes(key) ? sortLinksAlpha(links) : sortLinks(links)).map(renderTileHTML).join("")}</div>
       </div>
     </section>
   `;
