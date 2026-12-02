@@ -31,7 +31,7 @@
     .dBody { padding:16px 18px; display:grid; grid-template-columns:1fr 1fr; gap:14px; }
     .dBox { border:1px solid var(--border); border-radius:10px; padding:12px 14px; }
     .dBox h3 { margin:0 0 8px; font-size:14px; color:var(--red); text-transform:uppercase; letter-spacing:.04em; }
-    .dRow { display:grid; grid-template-columns:110px 1fr; gap:8px; padding:5px 0; border-bottom:1px solid #f3f4f6; font-size:14px; }
+    .dRow { display:grid; grid-template-columns:150px 1fr; gap:8px; padding:5px 0; border-bottom:1px solid #f3f4f6; font-size:14px; }
     .dRow:last-child { border-bottom:0; }
     .dRow .k { color:var(--muted); }
     .dRow .v { word-break:break-word; }
@@ -67,7 +67,7 @@
     <section class="toolbar" id="toolbar">
       <input id="q" type="search" placeholder="Søg kunde, M3-nr., postnr., by, kontakt, telefon eller mail" style="min-width:340px" autocomplete="off" />
       <div class="tbGroup">
-        <span class="tbLabel">Serviceområde</span>
+        <span class="tbLabel">Service Area</span>
         <select id="omraade"><option value="">Alle</option></select>
       </div>
       <div id="hentetText" class="muted small"></div>
@@ -106,14 +106,15 @@
 
     // Kolonner i listen
     const COLS = [
-      { key: "navn",    label: "Kunde" },
-      { key: "m3",      label: "M3 kundenr", cls: "nowrap" },
-      { key: "omraade", label: "Serviceområde" },
-      { key: "postby",  label: "Postnr. / by", get: r => [r.postnr, r.by].filter(Boolean).join(" ") },
-      { key: "telefon", label: "Telefon", cls: "nowrap" },
-      { key: "kNavn",   label: "Primær kontakt" },
-      { key: "kMobil",  label: "Kontakt mobil", cls: "nowrap", get: r => r.kMobil || r.kTelefon },
-      { key: "kMail",   label: "Kontakt mail" }
+      // Overskrifterne følger Salesforce-rapporten (engelsk)
+      { key: "navn",    label: "Account Name" },
+      { key: "m3",      label: "M3 Customer Number", cls: "nowrap" },
+      { key: "omraade", label: "Service Area" },
+      { key: "postby",  label: "Billing Zip/Postal Code · City", get: r => [r.postnr, r.by].filter(Boolean).join(" ") },
+      { key: "telefon", label: "Phone", cls: "nowrap" },
+      { key: "kNavn",   label: "Primary Contact: Full Name" },
+      { key: "kMobil",  label: "Primary Contact: Mobile", cls: "nowrap", get: r => r.kMobil || r.kTelefon },
+      { key: "kMail",   label: "Primary Contact: Email" }
     ];
     const val = (c, r) => String(c.get ? c.get(r) : (r[c.key] ?? ""));
 
@@ -197,26 +198,29 @@
       const r = all.find(x => x.id === id);
       if (!r) return;
       $("dTitle").textContent = r.navn || "(uden navn)";
-      $("dSub").textContent = [r.m3 && `M3 kundenr ${r.m3}`, r.omraade].filter(Boolean).join(" · ");
-      const kontaktNavn = [r.kTitel, r.kNavn].filter(Boolean).join(" ");
+      $("dSub").textContent = [r.m3 && `M3 Customer Number ${r.m3}`, r.omraade].filter(Boolean).join(" · ");
       $("dBody").innerHTML = `
         <div class="dBox">
-          <h3>Kunde</h3>
-          ${row("Kunde", esc(r.navn))}
-          ${row("M3 kundenr", esc(r.m3))}
-          ${row("Serviceområde", esc(r.omraade))}
-          ${row("Telefon", tel(r.telefon))}
-          ${row("Faktura-mail", mail(r.fakturaMail))}
-          ${row("Adresse", [esc(r.adresse), esc([r.postnr, r.by].filter(Boolean).join(" ")), esc(r.land)].filter(Boolean).join("<br>"))}
+          <h3>Account</h3>
+          ${row("Account Name", esc(r.navn))}
+          ${row("M3 Customer Number", esc(r.m3))}
+          ${row("Service Area", esc(r.omraade))}
+          ${row("Phone", tel(r.telefon))}
+          ${row("Invoice Email", mail(r.fakturaMail))}
+          ${row("Billing Street", esc(r.adresse))}
+          ${row("Billing Zip/Postal Code", esc(r.postnr))}
+          ${row("Billing City", esc(r.by))}
+          ${row("Billing Country", esc(r.land))}
         </div>
         <div class="dBox">
-          <h3>Primær kontakt</h3>
-          ${row("Navn", esc(kontaktNavn))}
-          ${row("Fornavn", esc(r.kFornavn))}
-          ${row("Efternavn", esc(r.kEfternavn))}
-          ${row("Mobil", tel(r.kMobil))}
-          ${row("Telefon", tel(r.kTelefon))}
-          ${row("Mail", mail(r.kMail))}
+          <h3>Primary Contact</h3>
+          ${row("Full Name", esc(r.kNavn))}
+          ${row("Salutation", esc(r.kTitel))}
+          ${row("First Name", esc(r.kFornavn))}
+          ${row("Last Name", esc(r.kEfternavn))}
+          ${row("Mobile", tel(r.kMobil))}
+          ${row("Phone", tel(r.kTelefon))}
+          ${row("Email", mail(r.kMail))}
         </div>`;
       $("dFoot").textContent = r.opdateret ? `Sidst opdateret i Dataverse: ${fmtDateTime(r.opdateret)}` : "";
       $("dBackdrop").hidden = false;
