@@ -23,6 +23,8 @@
   .ucDesc{ font-size:.88rem; color:#6b7280; margin-top:2px; }
   .ucStatus{ text-align:center; padding:1.5rem 1rem; color:#6b7280; }
   .ucStatus.err{ color:#991b1b; }
+  .ucSection + .ucSection{ margin-top:22px; }
+  .ucSectionTitle{ margin:0 0 10px; font-size:1.15rem; color:var(--heading); }
   .noAccess{ text-align:center; padding:2.5rem 1rem; }
   .noAccess h2{ color:var(--heading); margin:0 0 .5rem; }
   @media (max-width: 520px){ .adminTitle{ font-size:30px; } }
@@ -47,7 +49,7 @@
 
 <div class="container" style="padding-top:1.5rem">
   <h1 class="adminTitle">Uniconta</h1>
-  <div class="muted adminSub">Opslag direkte i Uniconta</div>
+  <div class="muted adminSub">Opslag i Uniconta og Salesforce</div>
 
   <div id="noAccess" class="panel noAccess" hidden>
     <h2>Ingen adgang</h2>
@@ -55,7 +57,7 @@
   </div>
 
   <div id="app" class="panel">
-    <div id="pages" class="ucGrid"><div class="ucStatus">Henter...</div></div>
+    <div id="pages"><div class="ucStatus">Henter...</div></div>
   </div>
 </div>
 
@@ -91,14 +93,27 @@
       return;
     }
 
-    $("pages").innerHTML = (data.pages || []).map(p => `
-      <a class="ucTile" href="${esc(p.url)}">
-        <div class="ucIcon" aria-hidden="true">${esc(p.icon)}</div>
-        <div>
-          <div class="ucTitle">${esc(p.title)}</div>
-          <div class="ucDesc">${esc(p.description)}</div>
+    // Siderne grupperes i sektioner (Uniconta, Salesforce …) i den rækkefølge,
+    // de står i _unicontaAccess.js
+    const sections = new Map();
+    for (const p of data.pages || []) {
+      const s = p.section || "Uniconta";
+      if (!sections.has(s)) sections.set(s, []);
+      sections.get(s).push(p);
+    }
+    $("pages").innerHTML = [...sections.entries()].map(([name, pages]) => `
+      <section class="ucSection">
+        <h2 class="ucSectionTitle">${esc(name)}</h2>
+        <div class="ucGrid">${pages.map(p => `
+          <a class="ucTile" href="${esc(p.url)}">
+            <div class="ucIcon" aria-hidden="true">${esc(p.icon)}</div>
+            <div>
+              <div class="ucTitle">${esc(p.title)}</div>
+              <div class="ucDesc">${esc(p.description)}</div>
+            </div>
+          </a>`).join("")}
         </div>
-      </a>`).join("");
+      </section>`).join("");
   }
 
   init();

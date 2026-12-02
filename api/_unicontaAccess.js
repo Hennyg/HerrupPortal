@@ -12,9 +12,11 @@ function roleList(envName, fallback) {
 const ADMIN_ROLES = ["portal_admin", "portal_herrup_portal_admin"];
 
 // Undersider på uniconta.html. Tilføj nye sider her.
+// "section" er overskriften, siden vises under på uniconta.html.
 const PAGES = [
   {
     key: "debitor",
+    section: "Uniconta",
     title: "Debitorer",
     description: "Debitorliste hentet direkte fra Uniconta",
     url: "/unicontadebitor.html",
@@ -23,6 +25,7 @@ const PAGES = [
   },
   {
     key: "varelager",
+    section: "Uniconta",
     title: "Varelager",
     description: "Slå et varenummer eller en stregkode op – også med scanner",
     url: "/uniconta_varelager.html",
@@ -31,11 +34,21 @@ const PAGES = [
   },
   {
     key: "salgsordre",
+    section: "Uniconta",
     title: "Salgsordrer",
     description: "Salgsordrer med tilhørende ordrelinjer",
     url: "/uniconta_salgsordre.html",
     icon: "🧾",
     roles: roleList("UNICONTA_SALGSORDRE_ROLES", "portal_uniconta_salgsordre")
+  },
+  {
+    key: "salesforce",
+    section: "Salesforce",
+    title: "SF kontakter",
+    description: "Kunder og primære kontakter fra Salesforce",
+    url: "/salesforce_contacts.html",
+    icon: "☁️",
+    roles: roleList("SALESFORCE_KONTAKTER_ROLES", "portal_salesforce_kontakter")
   }
 ];
 

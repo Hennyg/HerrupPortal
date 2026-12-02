@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="da">
+<head>
+  <meta charset="utf-8" />
+  <title>SF kontakter</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="stylesheet" href="/assets/kundeliste/app.css" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32x32.png">
+  <style>
+    .dataTable { min-width: 980px; }
+    #tbody tr { cursor: pointer; }
+    .dataTable tbody tr:hover td { background:#f3f4f6; }
+    .dataTable tbody tr:focus-visible td { background:#eef2ff; outline:none; }
+    .dataTable th .arrow { font-size:11px; margin-left:4px; color:var(--red); }
+    .nowrap { white-space:nowrap; }
+    .noAccess { background:#fff; border-radius:10px; padding:2.5rem 1rem; text-align:center; }
+    .noAccess h2 { margin:0 0 .5rem; }
+    .toolbar .tbGroup { display:flex; flex-direction:column; gap:3px; }
+    .toolbar .tbLabel { font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+    .toolbar { align-items:flex-end; }
+    #countText, #hentetText { align-self:center; }
+
+    /* Detaljer */
+    .dBackdrop { position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:200; display:flex; align-items:center; justify-content:center; padding:16px; }
+    .dBackdrop[hidden] { display:none; }
+    .dModal { background:#fff; border-radius:12px; width:min(760px, 100%); max-height:92vh; overflow:auto; box-shadow:0 20px 50px rgba(0,0,0,.3); }
+    .dHead { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding:16px 18px; border-bottom:4px solid var(--accent); }
+    .dHead h2 { margin:0; font-size:20px; }
+    .dHead .sub { color:var(--muted); font-size:13px; margin-top:4px; }
+    .dClose { border:0; background:none; font-size:28px; line-height:1; cursor:pointer; color:#6b7280; }
+    .dBody { padding:16px 18px; display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+    .dBox { border:1px solid var(--border); border-radius:10px; padding:12px 14px; }
+    .dBox h3 { margin:0 0 8px; font-size:14px; color:var(--red); text-transform:uppercase; letter-spacing:.04em; }
+    .dRow { display:grid; grid-template-columns:110px 1fr; gap:8px; padding:5px 0; border-bottom:1px solid #f3f4f6; font-size:14px; }
+    .dRow:last-child { border-bottom:0; }
+    .dRow .k { color:var(--muted); }
+    .dRow .v { word-break:break-word; }
+    .dRow a { color:#075985; text-decoration:none; font-weight:600; }
+    .dRow a:hover { text-decoration:underline; }
+    .dFoot { padding:0 18px 16px; color:var(--muted); font-size:12px; }
+    @media (max-width: 700px) { .dBody { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <div class="navbar">
+    <div class="navbar-inner">
+      <div class="brand">
+        <div class="logo" aria-label="Herrup Portal"></div>
+        <div>SF kontakter</div>
+      </div>
+      <div class="nav">
+        <span id="userDisplay" class="muted" style="color:#fff;opacity:.9"></span>
+        <span class="sep">|</span>
+        <a href="/uniconta.html">← Uniconta</a>
+        <a href="/">Portal</a>
+      </div>
+    </div>
+    <div class="nav-accent"></div>
+  </div>
+
+  <main class="pageWrap">
+    <div id="noAccess" class="noAccess" hidden>
+      <h2>Ingen adgang</h2>
+      <div class="muted">Du har ikke adgang til SF kontakter. Kontakt IT, hvis du skal have adgang.</div>
+    </div>
+
+    <section class="toolbar" id="toolbar">
+      <input id="q" type="search" placeholder="Søg kunde, M3-nr., postnr., by, kontakt, telefon eller mail" style="min-width:340px" autocomplete="off" />
+      <div class="tbGroup">
+        <span class="tbLabel">Serviceområde</span>
+        <select id="omraade"><option value="">Alle</option></select>
+      </div>
+      <div id="hentetText" class="muted small"></div>
+      <div class="toolbarSpacer"></div>
+      <div id="countText" class="muted small"></div>
+      <button id="btnRefresh" type="button">Opdater</button>
+    </section>
+    <div id="status" class="status loading"><div class="spinner"></div> Henter kontakter...</div>
+    <section class="tableWrap" id="tableWrap">
+      <table class="dataTable">
+        <thead><tr id="headRow"></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <div class="dBackdrop" id="dBackdrop" hidden>
+    <div class="dModal" role="dialog" aria-modal="true" aria-labelledby="dTitle">
+      <div class="dHead">
+        <div>
+          <h2 id="dTitle"></h2>
+          <div class="sub" id="dSub"></div>
+        </div>
+        <button type="button" class="dClose" id="dClose" aria-label="Luk">×</button>
+      </div>
+      <div class="dBody" id="dBody"></div>
+      <div class="dFoot" id="dFoot"></div>
+    </div>
+  </div>
+
+  <script src="/assets/kundeliste/common.js"></script>
+  <script>
+  (function () {
+    "use strict";
+    const $ = id => document.getElementById(id);
+
+    // Kolonner i listen
+    const COLS = [
+      { key: "navn",    label: "Kunde" },
+      { key: "m3",      label: "M3 kundenr", cls: "nowrap" },
+      { key: "omraade", label: "Serviceområde" },
+      { key: "postby",  label: "Postnr. / by", get: r => [r.postnr, r.by].filter(Boolean).join(" ") },
+      { key: "telefon", label: "Telefon", cls: "nowrap" },
+      { key: "kNavn",   label: "Primær kontakt" },
+      { key: "kMobil",  label: "Kontakt mobil", cls: "nowrap", get: r => r.kMobil || r.kTelefon },
+      { key: "kMail",   label: "Kontakt mail" }
+    ];
+    const val = (c, r) => String(c.get ? c.get(r) : (r[c.key] ?? ""));
+
+    let all = [];
+    let sortKey = "navn", sortDir = 1;
+
+    // Søgning og filter huskes i adressen (?q=…&omraade=…)
+    const params = new URLSearchParams(location.search);
+    $("q").value = params.get("q") || "";
+    const startOmraade = params.get("omraade") || "";
+    if (params.get("sort")) { sortKey = params.get("sort").replace(/^-/, ""); sortDir = params.get("sort").startsWith("-") ? -1 : 1; }
+    function saveState() {
+      const p = new URLSearchParams();
+      if ($("q").value.trim()) p.set("q", $("q").value.trim());
+      if ($("omraade").value) p.set("omraade", $("omraade").value);
+      if (sortKey !== "navn" || sortDir !== 1) p.set("sort", (sortDir < 0 ? "-" : "") + sortKey);
+      history.replaceState(null, "", location.pathname + (p.toString() ? "?" + p : ""));
+    }
+
+    function setStatus(kind, text) {
+      const el = $("status");
+      if (!kind) { el.hidden = true; return; }
+      el.hidden = false;
+      el.className = `status ${kind}`;
+      el.innerHTML = kind === "loading" ? `<div class="spinner"></div> ${esc(text)}` : esc(text);
+    }
+
+    function buildHead() {
+      $("headRow").innerHTML = COLS.map(c =>
+        `<th class="sortable${c.key === sortKey ? " sort-active" : ""}" data-sort="${c.key}">${esc(c.label)}${c.key === sortKey ? `<span class="arrow">${sortDir > 0 ? "▲" : "▼"}</span>` : ""}</th>`
+      ).join("");
+      $("headRow").querySelectorAll("th").forEach(th => th.addEventListener("click", () => {
+        const k = th.dataset.sort;
+        if (k === sortKey) sortDir = -sortDir; else { sortKey = k; sortDir = 1; }
+        saveState();
+        render();
+      }));
+    }
+
+    function filtered() {
+      const q = $("q").value.trim().toLowerCase();
+      const om = $("omraade").value;
+      const words = q.split(/\s+/).filter(Boolean);
+      return all.filter(r => {
+        if (om && r.omraade !== om) return false;
+        if (!words.length) return true;
+        const hay = [r.navn, r.m3, r.omraade, r.telefon, r.fakturaMail, r.adresse, r.postnr, r.by,
+          r.kNavn, r.kMobil, r.kTelefon, r.kMail].join(" ").toLowerCase();
+        return words.every(w => hay.includes(w));
+      });
+    }
+
+    function render() {
+      buildHead();
+      const col = COLS.find(c => c.key === sortKey) || COLS[0];
+      const rows = filtered().sort((a, b) =>
+        sortDir * val(col, a).localeCompare(val(col, b), "da", { numeric: true, sensitivity: "base" }) ||
+        a.navn.localeCompare(b.navn, "da"));
+      $("countText").textContent = `${rows.length} af ${all.length} kunder`;
+      $("tbody").innerHTML = rows.length
+        ? rows.map(r => `<tr tabindex="0" data-id="${esc(r.id)}">${COLS.map(c =>
+            `<td class="${c.cls || ""}">${c.key === "navn" ? `<b>${esc(val(c, r))}</b>` : esc(val(c, r))}</td>`).join("")}</tr>`).join("")
+        : `<tr><td colspan="${COLS.length}" class="muted">Ingen kunder matcher søgningen</td></tr>`;
+    }
+
+    // Klik eller Enter på en række åbner detaljer
+    $("tbody").addEventListener("click", e => {
+      const tr = e.target.closest("tr[data-id]");
+      if (tr) openDetail(tr.dataset.id);
+    });
+    $("tbody").addEventListener("keydown", e => {
+      const tr = e.target.closest("tr[data-id]");
+      if (tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openDetail(tr.dataset.id); }
+    });
+
+    const tel = v => v ? `<a href="tel:${esc(String(v).replace(/[^\d+]/g, ""))}">${esc(v)}</a>` : "";
+    const mail = v => v ? `<a href="mailto:${esc(v)}">${esc(v)}</a>` : "";
+    const row = (k, v) => `<div class="dRow"><div class="k">${esc(k)}</div><div class="v">${v || '<span class="muted">–</span>'}</div></div>`;
+
+    function openDetail(id) {
+      const r = all.find(x => x.id === id);
+      if (!r) return;
+      $("dTitle").textContent = r.navn || "(uden navn)";
+      $("dSub").textContent = [r.m3 && `M3 kundenr ${r.m3}`, r.omraade].filter(Boolean).join(" · ");
+      const kontaktNavn = [r.kTitel, r.kNavn].filter(Boolean).join(" ");
+      $("dBody").innerHTML = `
+        <div class="dBox">
+          <h3>Kunde</h3>
+          ${row("Kunde", esc(r.navn))}
+          ${row("M3 kundenr", esc(r.m3))}
+          ${row("Serviceområde", esc(r.omraade))}
+          ${row("Telefon", tel(r.telefon))}
+          ${row("Faktura-mail", mail(r.fakturaMail))}
+          ${row("Adresse", [esc(r.adresse), esc([r.postnr, r.by].filter(Boolean).join(" ")), esc(r.land)].filter(Boolean).join("<br>"))}
+        </div>
+        <div class="dBox">
+          <h3>Primær kontakt</h3>
+          ${row("Navn", esc(kontaktNavn))}
+          ${row("Fornavn", esc(r.kFornavn))}
+          ${row("Efternavn", esc(r.kEfternavn))}
+          ${row("Mobil", tel(r.kMobil))}
+          ${row("Telefon", tel(r.kTelefon))}
+          ${row("Mail", mail(r.kMail))}
+        </div>`;
+      $("dFoot").textContent = r.opdateret ? `Sidst opdateret i Dataverse: ${fmtDateTime(r.opdateret)}` : "";
+      $("dBackdrop").hidden = false;
+      $("dClose").focus();
+    }
+    function closeDetail() { $("dBackdrop").hidden = true; }
+    $("dClose").addEventListener("click", closeDetail);
+    $("dBackdrop").addEventListener("click", e => { if (e.target === $("dBackdrop")) closeDetail(); });
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("dBackdrop").hidden) closeDetail(); });
+
+    let tmr = null;
+    $("q").addEventListener("input", () => { clearTimeout(tmr); tmr = setTimeout(() => { saveState(); render(); }, 150); });
+    $("omraade").addEventListener("change", () => { saveState(); render(); });
+    $("btnRefresh").addEventListener("click", () => load(true));
+
+    async function load(force) {
+      setStatus("loading", "Henter kontakter...");
+      try {
+        const r = await fetch(`/api/sf-kontakter${force ? "?refresh=1" : ""}`, { cache: "no-store" });
+        const j = await r.json().catch(() => ({}));
+        if (r.status === 401 || r.status === 403) {
+          $("noAccess").hidden = false;
+          $("toolbar").hidden = true;
+          $("tableWrap").hidden = true;
+          setStatus(null);
+          return;
+        }
+        if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+        all = j.items || [];
+
+        // Serviceområder til filteret
+        const sel = $("omraade");
+        const cur = sel.value || startOmraade;
+        const omr = [...new Set(all.map(x => x.omraade).filter(Boolean))].sort((a, b) => a.localeCompare(b, "da"));
+        sel.innerHTML = `<option value="">Alle</option>` + omr.map(o => `<option${o === cur ? " selected" : ""}>${esc(o)}</option>`).join("");
+
+        $("hentetText").textContent = j.hentet ? `Hentet ${fmtDateTime(j.hentet)}` : "";
+        setStatus(null);
+        render();
+      } catch (e) {
+        setStatus("error", `Fejl: ${e.message}`);
+      }
+    }
+
+    initUser();
+    load(false);
+  })();
+  </script>
+  <script src="/assets/track.js" defer></script>
+</body>
+</html>
