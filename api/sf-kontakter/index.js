@@ -55,7 +55,10 @@ module.exports = async function (context, req) {
       });
       cache = { at: Date.now(), items };
     }
-    return A.json(context, 200, { items: cache.items, hentet: new Date(cache.at).toISOString() });
+    const importRoles = ["portal_admin", "portal_herrup_portal_admin",
+      ...String(process.env.SF_IMPORT_ROLES || "").split(",").map(x => x.trim().toLowerCase()).filter(Boolean)];
+    const canImport = (user.roles || []).some(r => importRoles.includes(String(r).toLowerCase()));
+    return A.json(context, 200, { items: cache.items, hentet: new Date(cache.at).toISOString(), canImport });
   } catch (e) {
     context.log.error("sf-kontakter:", e);
     const mangler = /does not exist|Resource not found|0x80060888/i.test(e.message);

@@ -40,6 +40,22 @@
     .dRow a:hover { text-decoration:underline; }
     .dFoot { padding:0 18px 16px; color:var(--muted); font-size:12px; }
     @media (max-width: 700px) { .dBody { grid-template-columns:1fr; } }
+
+    /* Import */
+    .iBody { padding:16px 18px; display:flex; flex-direction:column; gap:12px; font-size:14px; }
+    .iBody input[type=file] { font:inherit; }
+    .iInfo { background:#f9fafb; border:1px solid var(--border); border-radius:10px; padding:10px 12px; line-height:1.55; }
+    .iInfo b { color:var(--heading, #111); }
+    .iInfo .warn { color:#92400e; }
+    .iInfo .bad { color:#991b1b; font-weight:600; }
+    .iOpts label { display:flex; gap:8px; align-items:flex-start; margin:4px 0; }
+    .iOpts .danger { color:#991b1b; font-weight:600; }
+    .iBar { height:10px; background:#eef1f6; border-radius:5px; overflow:hidden; }
+    .iBar span { display:block; height:100%; width:0; background:var(--red); transition:width .2s; }
+    .iActions { display:flex; gap:10px; justify-content:flex-end; padding:0 18px 16px; }
+    .iActions .primary { background:var(--red); color:#fff; border-color:transparent; font-weight:700; }
+    .iActions button[disabled] { opacity:.5; cursor:default; }
+    .iErr { max-height:160px; overflow:auto; font-size:12px; color:#991b1b; }
   </style>
 </head>
 <body>
@@ -74,6 +90,7 @@
       <div id="hentetText" class="muted small"></div>
       <div class="toolbarSpacer"></div>
       <div id="countText" class="muted small"></div>
+      <button id="btnImport" type="button" hidden title="Indlæs en CSV-rapport fra Salesforce">⬆ Importér</button>
       <button id="btnRefresh" type="button">Opdater</button>
     </section>
     <div id="status" class="status loading"><div class="spinner"></div> Henter kontakter...</div>
@@ -96,6 +113,36 @@
       </div>
       <div class="dBody" id="dBody"></div>
       <div class="dFoot" id="dFoot"></div>
+    </div>
+  </div>
+
+  <!-- Import af CSV-rapporter fra Salesforce (kun admin) -->
+  <div class="dBackdrop" id="iBackdrop" hidden>
+    <div class="dModal" role="dialog" aria-modal="true" aria-labelledby="iTitle">
+      <div class="dHead">
+        <div>
+          <h2 id="iTitle">Importér fra Salesforce</h2>
+          <div class="sub">Rækkerne flettes på M3 Customer Number – kun kolonnerne i filen opdateres.</div>
+        </div>
+        <button type="button" class="dClose" id="iClose" aria-label="Luk">×</button>
+      </div>
+      <div class="iBody">
+        <input type="file" id="iFile" accept=".csv,text/csv">
+        <div class="iInfo" id="iInfo">Vælg en CSV-fil (rapport 1: kontakter og adresse, eller rapport 2: gård og besætning).</div>
+        <div class="iOpts" id="iOpts" hidden>
+          <label><input type="checkbox" id="iBlank"> Tomme felter i filen sletter den eksisterende værdi<br><span class="muted small">Ellers bevares værdien fra den anden rapport.</span></label>
+          <label class="danger"><input type="checkbox" id="iWipe"> Slet ALLE rækker i tabellen før import (kun i testfasen)</label>
+        </div>
+        <div id="iProgress" hidden>
+          <div class="iBar"><span id="iBarFill"></span></div>
+          <div class="muted small" id="iProgText" style="margin-top:4px"></div>
+        </div>
+        <div class="iErr" id="iErr"></div>
+      </div>
+      <div class="iActions">
+        <button type="button" id="iCancel">Luk</button>
+        <button type="button" class="primary" id="iStart" disabled>Importér</button>
+      </div>
     </div>
   </div>
 
@@ -230,7 +277,11 @@
     function closeDetail() { $("dBackdrop").hidden = true; }
     $("dClose").addEventListener("click", closeDetail);
     $("dBackdrop").addEventListener("click", e => { if (e.target === $("dBackdrop")) closeDetail(); });
-    document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("dBackdrop").hidden) closeDetail(); });
+    document.addEventListener("keydown", e => {
+      if (e.key !== "Escape") return;
+      if (!$("dBackdrop").hidden) closeDetail();
+      else if (!$("iBackdrop").hidden) closeImport();
+    });
 
     let tmr = null;
     $("q").addEventListener("input", () => { clearTimeout(tmr); tmr = setTimeout(() => { saveState(); render(); }, 150); });
@@ -251,6 +302,7 @@
         }
         if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
         all = j.items || [];
+        $("btnImport").hidden = !j.canImport;
 
         // Serviceområder til filteret
         const sel = $("omraade");
@@ -265,6 +317,151 @@
         setStatus("error", `Fejl: ${e.message}`);
       }
     }
+
+    // ── Import ──────────────────────────────────────────────────────────────
+    const normH = h => String(h ?? "").replace(/^\ufeff/, "").trim().toLowerCase().replace(/\s+/g, " ");
+    const m3 = v => { const x = String(v ?? "").replace(/\s/g, ""); return /^\d+$/.test(x) && x.length < 10 ? x.padStart(10, "0") : x; };
+    let importMap = null;        // { kolonner: {overskrift: dv}, mangler: [dv] }
+    let parsed = null;           // { headers, rows, keyHeader, name }
+
+    // CSV med ; eller , – håndterer anførselstegn og linjeskift i felter
+    function parseCsv(text) {
+      const first = text.split(/\r?\n/, 1)[0] || "";
+      const delim = (first.match(/;/g) || []).length >= (first.match(/,/g) || []).length ? ";" : ",";
+      const out = []; let row = [], field = "", q = false;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (q) {
+          if (ch === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else q = false; }
+          else field += ch;
+        } else if (ch === '"') q = true;
+        else if (ch === delim) { row.push(field); field = ""; }
+        else if (ch === "\n" || ch === "\r") {
+          if (ch === "\r" && text[i + 1] === "\n") i++;
+          row.push(field); field = "";
+          if (row.some(v => v.trim() !== "")) out.push(row);
+          row = [];
+        } else field += ch;
+      }
+      row.push(field);
+      if (row.some(v => v.trim() !== "")) out.push(row);
+      return out;
+    }
+
+    // UTF-8, ellers Windows-1252 (Excel/Salesforce-eksport med æøå)
+    async function readText(file) {
+      const buf = await file.arrayBuffer();
+      try { return new TextDecoder("utf-8", { fatal: true }).decode(buf); }
+      catch { return new TextDecoder("windows-1252").decode(buf); }
+    }
+
+    function openImport() {
+      $("iFile").value = "";
+      parsed = null;
+      $("iInfo").innerHTML = "Vælg en CSV-fil (rapport 1: kontakter og adresse, eller rapport 2: gård og besætning).";
+      $("iOpts").hidden = true; $("iProgress").hidden = true; $("iErr").textContent = "";
+      $("iBlank").checked = false; $("iWipe").checked = false;
+      $("iStart").disabled = true; $("iStart").textContent = "Importér";
+      $("iBackdrop").hidden = false;
+      if (!importMap) fetch("/api/sf-import", { cache: "no-store" }).then(r => r.json()).then(j => { importMap = j; }).catch(() => {});
+    }
+    function closeImport() { if (!importBusy) $("iBackdrop").hidden = true; }
+
+    $("btnImport").addEventListener("click", openImport);
+    $("iClose").addEventListener("click", closeImport);
+    $("iCancel").addEventListener("click", closeImport);
+
+    $("iFile").addEventListener("change", async () => {
+      const f = $("iFile").files[0];
+      if (!f) return;
+      $("iErr").textContent = "";
+      $("iProgress").hidden = true;
+      ["iBlank", "iWipe"].forEach(id => { $(id).disabled = false; $(id).checked = false; });
+      $("iStart").textContent = "Importér";
+      try {
+        if (!importMap) importMap = await (await fetch("/api/sf-import", { cache: "no-store" })).json();
+        const table = parseCsv(await readText(f));
+        if (table.length < 2) throw new Error("Filen har ingen datarækker");
+        const headers = table[0].map(h => h.replace(/^\ufeff/, "").trim());
+        const known = new Map(Object.entries(importMap.kolonner || {}).map(([h, c]) => [normH(h), c]));
+        const mangler = new Set(importMap.mangler || []);
+        const keyHeader = headers.find(h => known.get(normH(h)) === "cr1eb_lch_m3_kundenr");
+        if (!keyHeader) throw new Error('Filen har ingen kolonne "M3 Customer Number"');
+
+        const rows = table.slice(1).map(r => Object.fromEntries(headers.map((h, i) => [h, (r[i] ?? "").trim()])));
+        const byKey = new Map();
+        let utenNr = 0;
+        rows.forEach(r => { const k = m3(r[keyHeader]); if (!k) utenNr++; else byKey.set(k, r); });
+        const existing = new Set(all.map(x => m3(x.m3)));
+        const nye = [...byKey.keys()].filter(k => !existing.has(k)).length;
+
+        const hs = headers.map(normH);
+        const rapport = hs.includes("milking cows") ? "Rapport 2 – gård og besætning"
+          : hs.includes("billing street") || hs.includes("primary contact: full name") ? "Rapport 1 – kontakter og adresse" : "Ukendt rapport";
+        const ignoreres = headers.filter(h => !known.has(normH(h)));
+        const ikkeOprettet = headers.filter(h => known.has(normH(h)) && mangler.has(known.get(normH(h))));
+
+        parsed = { keyHeader, rows: [...byKey.values()], name: f.name };
+        $("iInfo").innerHTML = `
+          <b>${esc(f.name)}</b> · ${esc(rapport)}<br>
+          ${rows.length} rækker · <b>${byKey.size}</b> kunder (${nye} nye, ${byKey.size - nye} opdateres)
+          ${rows.length - utenNr > byKey.size ? `<br><span class="warn">${rows.length - utenNr - byKey.size} dubletter af M3-nr. i filen – den sidste række bruges.</span>` : ""}
+          ${utenNr ? `<br><span class="warn">${utenNr} rækker uden M3 Customer Number springes over.</span>` : ""}
+          ${ikkeOprettet.length ? `<br><span class="bad">Mangler i tabellen (opret kolonnerne først, ellers springes de over): ${esc(ikkeOprettet.join(", "))}</span>` : ""}
+          ${ignoreres.length ? `<br><span class="muted">Ignoreres (ukendte overskrifter): ${esc(ignoreres.join(", "))}</span>` : ""}`;
+        $("iOpts").hidden = false;
+        $("iStart").disabled = !byKey.size;
+      } catch (e) {
+        parsed = null;
+        $("iInfo").innerHTML = `<span class="bad">${esc(e.message)}</span>`;
+        $("iOpts").hidden = true;
+        $("iStart").disabled = true;
+      }
+    });
+
+    let importBusy = false;
+    $("iStart").addEventListener("click", async () => {
+      if (!parsed || importBusy) return;
+      if ($("iWipe").checked && !confirm(`Slet ALLE ${all.length} rækker i SF-tabellen før importen?\n\nDet kan ikke fortrydes.`)) return;
+      importBusy = true;
+      ["iStart", "iCancel", "iFile", "iBlank", "iWipe"].forEach(id => $(id).disabled = true);
+      $("iProgress").hidden = false; $("iErr").textContent = "";
+      const setProg = (pct, txt) => { $("iBarFill").style.width = pct + "%"; $("iProgText").textContent = txt; };
+      const fejl = []; let behandlet = 0, springet = 0; const ukendte = new Set();
+      try {
+        if ($("iWipe").checked) {
+          setProg(0, "Sletter eksisterende rækker…");
+          const r = await fetch("/api/sf-import?action=sletalle", { method: "POST" });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(j.error || `Sletning fejlede (HTTP ${r.status})`);
+          setProg(0, `${j.slettet} rækker slettet. Importerer…`);
+        }
+        const CH = 200, rows = parsed.rows;
+        for (let i = 0; i < rows.length; i += CH) {
+          const r = await fetch("/api/sf-import", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ rows: rows.slice(i, i + CH), blankClears: $("iBlank").checked })
+          });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(j.error || `Import fejlede (HTTP ${r.status})`);
+          behandlet += j.behandlet || 0; springet += j.springet || 0;
+          (j.fejl || []).forEach(x => fejl.push(x));
+          (j.ukendte || []).forEach(x => ukendte.add(x));
+          const done = Math.min(i + CH, rows.length);
+          setProg(Math.round(done / rows.length * 100), `${done} af ${rows.length} kunder behandlet…`);
+        }
+        setProg(100, `Færdig: ${behandlet} kunder importeret/opdateret${springet ? `, ${springet} sprunget over` : ""}${fejl.length ? `, ${fejl.length} fejl` : ""}.`);
+        if (fejl.length) $("iErr").innerHTML = fejl.slice(0, 50).map(x => `${esc(x.m3)}: ${esc(x.fejl)}`).join("<br>") + (fejl.length > 50 ? `<br>… og ${fejl.length - 50} mere` : "");
+        await load(true);
+      } catch (e) {
+        $("iErr").textContent = `Fejl: ${e.message}`;
+      } finally {
+        importBusy = false;
+        ["iCancel", "iFile"].forEach(id => $(id).disabled = false);
+        $("iStart").textContent = "Færdig";
+      }
+    });
 
     initUser();
     load(false);
