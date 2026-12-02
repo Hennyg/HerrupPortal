@@ -49,6 +49,15 @@ const PAGES = [
     url: "/salesforce_contacts.html",
     icon: "☁️",
     roles: roleList("SALESFORCE_KONTAKTER_ROLES", "portal_salesforce_kontakter")
+  },
+  {
+    key: "datakvalitet",
+    section: "Datakvalitet",
+    title: "Afvigelser",
+    description: "Hvor kundedata ikke stemmer mellem kundelisten, Uniconta, Salesforce og kontakter",
+    url: "/datakvalitet.html",
+    icon: "🔎",
+    roles: roleList("DATAKVALITET_ROLES", "portal_datakvalitet")
   }
 ];
 

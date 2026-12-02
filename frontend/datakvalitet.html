@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="da">
+<head>
+  <meta charset="utf-8" />
+  <title>Afvigelser – kundedata</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="stylesheet" href="/assets/kundeliste/app.css" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32x32.png">
+  <style>
+    [hidden] { display:none !important; }
+    .dataTable { min-width: 1250px; }
+    .dataTable tbody tr { cursor: default; }
+    .dataTable tbody tr:hover td { background:#f3f4f6; }
+    .dataTable th .arrow { font-size:11px; margin-left:4px; color:var(--red); }
+    .dataTable td.val { max-width:280px; word-break:break-word; }
+    .dataTable td.miss { color:#991b1b; font-weight:600; }
+    .nowrap { white-space:nowrap; }
+    .toolbar { align-items:flex-end; }
+    .toolbar .tbGroup { display:flex; flex-direction:column; gap:3px; }
+    .toolbar .tbLabel { font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+    .toolbar label.chk { display:flex; align-items:center; gap:6px; height:38px; font-size:14px; }
+    #countText, #hentetText { align-self:center; }
+    .noAccess { background:#fff; border-radius:10px; padding:2.5rem 1rem; text-align:center; }
+
+    .summary { display:flex; flex-wrap:wrap; gap:8px; background:#fff; padding:10px 12px; border-bottom:1px solid var(--border); }
+    .chipBtn { border:1px solid #d1d5db; background:#fff; border-radius:999px; padding:6px 12px; font:inherit; font-size:13px; cursor:pointer; }
+    .chipBtn b { margin-left:4px; }
+    .chipBtn.on { background:var(--red); color:#fff; border-color:transparent; }
+    .sources { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--muted); background:#fff; padding:6px 12px 10px; }
+    .sources .err { color:#991b1b; font-weight:600; }
+    .typeTag { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; white-space:nowrap; }
+    .tt-Mangler { background:#fee2e2; color:#991b1b; }
+    .tt-Status { background:#fef3c7; color:#92400e; }
+    .tt-Navn, .tt-Adresse, .tt-Område { background:#e0f2fe; color:#075985; }
+    .tt-Kontakt { background:#ede9fe; color:#5b21b6; }
+    .tt-Dublet { background:#fce7f3; color:#9d174d; }
+    .tt-Kun { background:#f3f4f6; color:#374151; }
+    a.knr { color:#075985; font-weight:600; text-decoration:none; }
+    a.knr:hover { text-decoration:underline; }
+  </style>
+</head>
+<body>
+  <div class="navbar">
+    <div class="navbar-inner">
+      <div class="brand">
+        <div class="logo" aria-label="Herrup Portal"></div>
+        <div>Afvigelser i kundedata</div>
+      </div>
+      <div class="nav">
+        <span id="userDisplay" class="muted" style="color:#fff;opacity:.9"></span>
+        <span class="sep">|</span>
+        <a href="/uniconta.html">← Uniconta</a>
+        <a href="/">Portal</a>
+      </div>
+    </div>
+    <div class="nav-accent"></div>
+  </div>
+
+  <main class="pageWrap">
+    <div id="noAccess" class="noAccess" hidden>
+      <h2>Ingen adgang</h2>
+      <div class="muted">Du har ikke adgang til afvigelsesrapporten. Kontakt IT, hvis du skal have adgang.</div>
+    </div>
+
+    <section class="toolbar" id="toolbar">
+      <input id="q" type="search" placeholder="Søg kundenr., kunde eller værdi" style="min-width:280px" autocomplete="off" />
+      <div class="tbGroup">
+        <span class="tbLabel">Type</span>
+        <select id="type"><option value="">Alle typer</option></select>
+      </div>
+      <div class="tbGroup">
+        <span class="tbLabel">System</span>
+        <select id="system">
+          <option value="">Alle systemer</option>
+          <option value="uniconta">Uniconta</option>
+          <option value="salesforce">Salesforce</option>
+          <option value="kontakter">Kontakter</option>
+        </select>
+      </div>
+      <label class="chk"><input type="checkbox" id="kunAktive" checked> Kun aktive kunder</label>
+      <div id="hentetText" class="muted small"></div>
+      <div class="toolbarSpacer"></div>
+      <div id="countText" class="muted small"></div>
+      <button id="btnCsv" type="button" title="Hent de viste afvigelser som CSV til Excel">⬇ Excel (CSV)</button>
+      <button id="btnRefresh" type="button" title="Hent data igen fra alle systemer">Opdater</button>
+    </section>
+    <div class="summary" id="summary" hidden></div>
+    <div class="sources" id="sources" hidden></div>
+    <div id="status" class="status loading"><div class="spinner"></div> Henter data fra kundelisten, Uniconta, Salesforce og kontakter… (kan tage et halvt minut)</div>
+    <section class="tableWrap" id="tableWrap">
+      <table class="dataTable">
+        <thead><tr id="headRow"></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="/assets/kundeliste/common.js"></script>
+  <script>
+  (function () {
+    "use strict";
+    const $ = id => document.getElementById(id);
+
+    const COLS = [
+      { key: "type",       label: "Type" },
+      { key: "kundenr",    label: "Kundenr.", cls: "nowrap" },
+      { key: "navn",       label: "Kunde" },
+      { key: "felt",       label: "Felt" },
+      { key: "kundeliste", label: "Kundeliste", cls: "val" },
+      { key: "uniconta",   label: "Uniconta", cls: "val" },
+      { key: "salesforce", label: "Salesforce", cls: "val" },
+      { key: "kontakter",  label: "Kontakter", cls: "val" },
+      { key: "note",       label: "Bemærkning", cls: "val" }
+    ];
+    const MISS = /^(Findes ikke|Ingen kontakter|\(tom\)|\(ingen adresser\))$/;
+
+    let all = [];
+    let sortKey = "type", sortDir = 1;
+
+    // Søgning og filtre huskes i adressen
+    const params = new URLSearchParams(location.search);
+    $("q").value = params.get("q") || "";
+    const startType = params.get("type") || "";
+    $("system").value = params.get("system") || "";
+    if (params.get("alle") === "1") $("kunAktive").checked = false;
+    function saveState() {
+      const p = new URLSearchParams();
+      if ($("q").value.trim()) p.set("q", $("q").value.trim());
+      if ($("type").value) p.set("type", $("type").value);
+      if ($("system").value) p.set("system", $("system").value);
+      if (!$("kunAktive").checked) p.set("alle", "1");
+      history.replaceState(null, "", location.pathname + (p.toString() ? "?" + p : ""));
+    }
+
+    function setStatus(kind, text) {
+      const el = $("status");
+      if (!kind) { el.hidden = true; return; }
+      el.hidden = false;
+      el.className = `status ${kind}`;
+      el.innerHTML = kind === "loading" ? `<div class="spinner"></div> ${esc(text)}` : esc(text);
+    }
+
+    function filtered() {
+      const words = $("q").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const type = $("type").value, sys = $("system").value, aktive = $("kunAktive").checked;
+      return all.filter(r => {
+        if (type && r.type !== type) return false;
+        if (sys && !String(r[sys] || "").trim()) return false;
+        if (aktive && r.kundeAktiv === false) return false;
+        if (!words.length) return true;
+        const hay = COLS.map(c => r[c.key]).join(" ").toLowerCase();
+        return words.every(w => hay.includes(w));
+      });
+    }
+
+    function renderSummary(antal) {
+      const types = Object.keys(antal).sort((a, b) => a.localeCompare(b, "da"));
+      const cur = $("type").value;
+      $("summary").innerHTML = `<button type="button" class="chipBtn${!cur ? " on" : ""}" data-type="">Alle<b>${all.length}</b></button>` +
+        types.map(t => `<button type="button" class="chipBtn${t === cur ? " on" : ""}" data-type="${esc(t)}">${esc(t)}<b>${antal[t]}</b></button>`).join("");
+      $("summary").hidden = false;
+      $("summary").querySelectorAll(".chipBtn").forEach(b => b.addEventListener("click", () => {
+        $("type").value = b.dataset.type;
+        saveState(); renderSummary(antal); render();
+      }));
+    }
+
+    function renderSources(k) {
+      const one = (name, s) => s?.fejl ? `<span class="err">${esc(name)}: fejl – ${esc(s.fejl)}</span>` : `<span>${esc(name)}: ${s?.antal ?? 0}${s?.aktive !== undefined ? ` (${s.aktive} aktive)` : ""}</span>`;
+      $("sources").innerHTML = one("Kundeliste", k.kundeliste) + one("Uniconta", k.uniconta) + one("Salesforce", k.salesforce) + one("Kontakter", k.kontakter);
+      $("sources").hidden = false;
+    }
+
+    function buildHead() {
+      $("headRow").innerHTML = COLS.map(c =>
+        `<th class="sortable${c.key === sortKey ? " sort-active" : ""}" data-sort="${c.key}">${esc(c.label)}${c.key === sortKey ? `<span class="arrow">${sortDir > 0 ? "▲" : "▼"}</span>` : ""}</th>`).join("");
+      $("headRow").querySelectorAll("th").forEach(th => th.addEventListener("click", () => {
+        const k = th.dataset.sort;
+        if (k === sortKey) sortDir = -sortDir; else { sortKey = k; sortDir = 1; }
+        render();
+      }));
+    }
+
+    function cell(c, r) {
+      const v = String(r[c.key] ?? "");
+      if (c.key === "type") return `<span class="typeTag tt-${esc(v.split(" ")[0])}">${esc(v)}</span>`;
+      if (c.key === "kundenr" && r.kundeAktiv !== null) return `<a class="knr" href="/kunde.html?kundenr=${encodeURIComponent(v)}" target="_blank" rel="noopener">${esc(v)}</a>`;
+      if (c.key === "navn") return `<b>${esc(v)}</b>${r.kundeAktiv === false ? ' <span class="muted small">(inaktiv)</span>' : ""}`;
+      return MISS.test(v) ? `<span>${esc(v)}</span>` : esc(v);
+    }
+
+    function render() {
+      buildHead();
+      const rows = filtered().sort((a, b) =>
+        sortDir * String(a[sortKey] ?? "").localeCompare(String(b[sortKey] ?? ""), "da", { numeric: true, sensitivity: "base" }) ||
+        a.kundenr.localeCompare(b.kundenr));
+      $("countText").textContent = `${rows.length} af ${all.length} afvigelser`;
+      $("tbody").innerHTML = rows.length
+        ? rows.map(r => `<tr>${COLS.map(c => `<td class="${c.cls || ""}${MISS.test(String(r[c.key] ?? "")) ? " miss" : ""}">${cell(c, r)}</td>`).join("")}</tr>`).join("")
+        : `<tr><td colspan="${COLS.length}" class="muted">Ingen afvigelser med de valgte filtre 🎉</td></tr>`;
+      return rows;
+    }
+
+    // CSV til Excel: semikolon og BOM, så æøå og kolonner kommer rigtigt ind
+    function exportCsv() {
+      const rows = filtered();
+      const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const lines = [COLS.map(c => q(c.label)).join(";"), ...rows.map(r => COLS.map(c => q(r[c.key])).join(";"))];
+      const blob = new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `afvigelser-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+
+    let tmr = null;
+    $("q").addEventListener("input", () => { clearTimeout(tmr); tmr = setTimeout(() => { saveState(); render(); }, 150); });
+    ["type", "system", "kunAktive"].forEach(id => $(id).addEventListener("change", () => {
+      saveState();
+      if (id === "type" && lastAntal) renderSummary(lastAntal);
+      render();
+    }));
+    $("btnCsv").addEventListener("click", exportCsv);
+    $("btnRefresh").addEventListener("click", () => load(true));
+
+    let lastAntal = null;
+    async function load(force) {
+      setStatus("loading", "Henter data fra kundelisten, Uniconta, Salesforce og kontakter… (kan tage et halvt minut)");
+      try {
+        const r = await fetch(`/api/datakvalitet${force ? "?refresh=1" : ""}`, { cache: "no-store" });
+        const j = await r.json().catch(() => ({}));
+        if (r.status === 401 || r.status === 403) {
+          $("noAccess").hidden = false;
+          ["toolbar", "tableWrap", "summary", "sources"].forEach(id => $(id).hidden = true);
+          setStatus(null);
+          return;
+        }
+        if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+        all = j.afvigelser || [];
+        lastAntal = j.antal || {};
+
+        const sel = $("type");
+        const cur = sel.value || startType;
+        sel.innerHTML = `<option value="">Alle typer</option>` +
+          Object.keys(lastAntal).sort((a, b) => a.localeCompare(b, "da")).map(t => `<option${t === cur ? " selected" : ""}>${esc(t)}</option>`).join("");
+
+        renderSummary(lastAntal);
+        renderSources(j.kilder || {});
+        $("hentetText").textContent = j.beregnet ? `Beregnet ${fmtDateTime(j.beregnet)}` : "";
+        setStatus(null);
+        render();
+      } catch (e) {
+        setStatus("error", `Fejl: ${e.message}`);
+      }
+    }
+
+    initUser();
+    load(false);
+  })();
+  </script>
+  <script src="/assets/track.js" defer></script>
+</body>
+</html>
