@@ -24,7 +24,7 @@
     /* Detaljer */
     .dBackdrop { position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:200; display:flex; align-items:center; justify-content:center; padding:16px; }
     .dBackdrop[hidden] { display:none; }
-    .dModal { background:#fff; border-radius:12px; width:min(760px, 100%); max-height:92vh; overflow:auto; box-shadow:0 20px 50px rgba(0,0,0,.3); }
+    .dModal { background:#fff; border-radius:12px; width:min(980px, 100%); max-height:92vh; overflow:auto; box-shadow:0 20px 50px rgba(0,0,0,.3); }
     .dHead { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding:16px 18px; border-bottom:4px solid var(--accent); }
     .dHead h2 { margin:0; font-size:20px; }
     .dHead .sub { color:var(--muted); font-size:13px; margin-top:4px; }
@@ -32,7 +32,10 @@
     .dBody { padding:16px 18px; display:grid; grid-template-columns:1fr 1fr; gap:14px; }
     .dBox { border:1px solid var(--border); border-radius:10px; padding:12px 14px; }
     .dBox h3 { margin:0 0 8px; font-size:14px; color:var(--red); text-transform:uppercase; letter-spacing:.04em; }
-    .dRow { display:grid; grid-template-columns:150px 1fr; gap:8px; padding:5px 0; border-bottom:1px solid #f3f4f6; font-size:14px; }
+    .dBox.wide { grid-column:1 / -1; }
+    .dBox.wide .dRows { display:grid; grid-template-columns:1fr 1fr; column-gap:24px; }
+    @media (max-width: 700px) { .dBox.wide .dRows { grid-template-columns:1fr; } }
+    .dRow { display:grid; grid-template-columns:200px 1fr; gap:8px; padding:5px 0; border-bottom:1px solid #f3f4f6; font-size:14px; }
     .dRow:last-child { border-bottom:0; }
     .dRow .k { color:var(--muted); }
     .dRow .v { word-break:break-word; }
@@ -240,7 +243,10 @@
 
     const tel = v => v ? `<a href="tel:${esc(String(v).replace(/[^\d+]/g, ""))}">${esc(v)}</a>` : "";
     const mail = v => v ? `<a href="mailto:${esc(v)}">${esc(v)}</a>` : "";
-    const row = (k, v) => `<div class="dRow"><div class="k">${esc(k)}</div><div class="v">${v || '<span class="muted">–</span>'}</div></div>`;
+    const row = (k, v) => `<div class="dRow"><div class="k">${esc(k)}</div><div class="v">${v === 0 ? "0" : (v || '<span class="muted">–</span>')}</div></div>`;
+    // Tal vises med dansk tusindtalsseparator, årstal uden
+    const n = (v, year = false) => v === "" || v === null || v === undefined ? ""
+      : (typeof v === "number" ? (year ? String(v) : v.toLocaleString("da-DK", { maximumFractionDigits: 2 })) : esc(v));
 
     function openDetail(id) {
       const r = all.find(x => x.id === id);
@@ -252,7 +258,13 @@
           <h3>Account</h3>
           ${row("Account Name", esc(r.navn))}
           ${row("M3 Customer Number", esc(r.m3))}
+          ${row("VAT Number", esc(r.vat))}
+          ${row("Farm Number", esc(r.farmNumber))}
           ${row("Service Area", esc(r.omraade))}
+          ${row("Account Owner", esc(r.accountOwner))}
+          ${row("Customer Type", esc(r.customerType))}
+          ${row("Account Record Type", esc(r.recordType))}
+          ${row("Account Status", esc(r.accountStatus))}
           ${row("Phone", tel(r.telefon))}
           ${row("Invoice Email", mail(r.fakturaMail))}
           ${row("Billing Street", esc(r.adresse))}
@@ -269,6 +281,44 @@
           ${row("Mobile", tel(r.kMobil))}
           ${row("Phone", tel(r.kTelefon))}
           ${row("Email", mail(r.kMail))}
+        </div>
+        <div class="dBox">
+          <h3>Herd</h3>
+          ${row("Milking Cows", n(r.milkingCows))}
+          ${row("Youngstock", n(r.youngstock))}
+          ${row("Beef Cattle", n(r.beefCattle))}
+          ${row("Bulls Herd Size", n(r.bulls))}
+          ${row("Dairy XL", n(r.dairyXl))}
+          ${row("Total Milk Produced Per Day (Kg)", n(r.milkPerDay))}
+        </div>
+        <div class="dBox">
+          <h3>Farm</h3>
+          ${row("Farm Size (ha)", n(r.farmSize))}
+          ${row("Farm's Field Size (Ha)", n(r.fieldSize))}
+          ${row("Type of Barn", n(r.barnType))}
+          ${row("Number of Barns", n(r.barns))}
+          ${row("Type of Barn Floor", n(r.barnFloor))}
+          ${row("Floor Cleaning", n(r.floorCleaning))}
+          ${row("Grazing", n(r.grazing))}
+        </div>
+        <div class="dBox wide">
+          <h3>Installations</h3>
+          <div class="dRows">
+            <div>
+              ${row("Milk Installation", n(r.milkInst))}
+              ${row("Milk Installation Make", n(r.milkInstMake))}
+              ${row("Milk Installation Install Year", n(r.milkInstYear, true))}
+              ${row("Number of Installations", n(r.installations))}
+              ${row("Feed Pushing", n(r.feedPushing))}
+            </div>
+            <div>
+              ${row("Manure System Make", n(r.manureMake))}
+              ${row("Manure System Install Year", n(r.manureYear, true))}
+              ${row("Feeding System", n(r.feeding))}
+              ${row("Feeding System Make", n(r.feedingMake))}
+              ${row("Feeding System Install Year", n(r.feedingYear, true))}
+            </div>
+          </div>
         </div>`;
       $("dFoot").textContent = r.opdateret ? `Sidst opdateret i Dataverse: ${fmtDateTime(r.opdateret)}` : "";
       $("dBackdrop").hidden = false;
@@ -401,12 +451,12 @@
         const ignoreres = headers.filter(h => !known.has(normH(h)));
         const ikkeOprettet = headers.filter(h => known.has(normH(h)) && mangler.has(known.get(normH(h))));
 
-        parsed = { keyHeader, rows: [...byKey.values()], name: f.name };
+        parsed = { rows: [...byKey.values()], name: f.name };
         $("iInfo").innerHTML = `
           <b>${esc(f.name)}</b> · ${esc(rapport)}<br>
           ${rows.length} rækker · <b>${byKey.size}</b> kunder (${nye} nye, ${byKey.size - nye} opdateres)
           ${rows.length - utenNr > byKey.size ? `<br><span class="warn">${rows.length - utenNr - byKey.size} dubletter af M3-nr. i filen – den sidste række bruges.</span>` : ""}
-          ${utenNr ? `<br><span class="warn">${utenNr} rækker uden M3 Customer Number springes over.</span>` : ""}
+          ${utenNr ? `<br><span class="muted">${utenNr} rækker uden M3 Customer Number (prospekter) springes over.</span>` : ""}
           ${ikkeOprettet.length ? `<br><span class="bad">Mangler i tabellen (opret kolonnerne først, ellers springes de over): ${esc(ikkeOprettet.join(", "))}</span>` : ""}
           ${ignoreres.length ? `<br><span class="muted">Ignoreres (ukendte overskrifter): ${esc(ignoreres.join(", "))}</span>` : ""}`;
         $("iOpts").hidden = false;
