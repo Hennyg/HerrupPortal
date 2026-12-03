@@ -33,6 +33,8 @@
     .dBox { border:1px solid var(--border); border-radius:10px; padding:12px 14px; }
     .dBox h3 { margin:0 0 8px; font-size:14px; color:var(--red); text-transform:uppercase; letter-spacing:.04em; }
     .dBox.wide { grid-column:1 / -1; }
+    .dMore summary { cursor:pointer; font-size:13px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+    .dMore[open] summary { margin-bottom:8px; }
     .dBox.wide .dRows { display:grid; grid-template-columns:1fr 1fr; column-gap:24px; }
     @media (max-width: 700px) { .dBox.wide .dRows { grid-template-columns:1fr; } }
     .dRow { display:grid; grid-template-columns:200px 1fr; gap:8px; padding:5px 0; border-bottom:1px solid #f3f4f6; font-size:14px; }
@@ -253,73 +255,76 @@
       if (!r) return;
       $("dTitle").textContent = r.navn || "(uden navn)";
       $("dSub").textContent = [r.m3 && `M3 Customer Number ${r.m3}`, r.omraade].filter(Boolean).join(" · ");
+      // Fokusfelter (navne som i Salesforce-rapporten)
       $("dBody").innerHTML = `
         <div class="dBox">
           <h3>Account</h3>
           ${row("Account Name", esc(r.navn))}
-          ${row("M3 Customer Number", esc(r.m3))}
-          ${row("VAT Number", esc(r.vat))}
-          ${row("Farm Number", esc(r.farmNumber))}
-          ${row("Service Area", esc(r.omraade))}
-          ${row("Account Owner", esc(r.accountOwner))}
-          ${row("Customer Type", esc(r.customerType))}
-          ${row("Account Record Type", esc(r.recordType))}
-          ${row("Account Status", esc(r.accountStatus))}
-          ${row("Phone", tel(r.telefon))}
+          ${row("Account: Phone", tel(r.telefon))}
           ${row("Invoice Email", mail(r.fakturaMail))}
-          ${row("Billing Street", esc(r.adresse))}
-          ${row("Billing Zip/Postal Code", esc(r.postnr))}
-          ${row("Billing City", esc(r.by))}
-          ${row("Billing Country", esc(r.land))}
+          ${row("Account Record Type", esc(r.recordType))}
+          ${row("Customer Type", esc(r.customerType))}
+          ${row("Account Status", esc(r.accountStatus))}
+          ${row("Account Owner", esc(r.accountOwner))}
         </div>
         <div class="dBox">
           <h3>Primary Contact</h3>
-          ${row("Full Name", esc(r.kNavn))}
-          ${row("Salutation", esc(r.kTitel))}
-          ${row("First Name", esc(r.kFornavn))}
-          ${row("Last Name", esc(r.kEfternavn))}
-          ${row("Mobile", tel(r.kMobil))}
-          ${row("Phone", tel(r.kTelefon))}
+          ${row("Primary Contact", esc(r.kNavn))}
           ${row("Email", mail(r.kMail))}
-        </div>
-        <div class="dBox">
-          <h3>Herd</h3>
+          <h3 style="margin-top:14px">Herd</h3>
           ${row("Milking Cows", n(r.milkingCows))}
           ${row("Youngstock", n(r.youngstock))}
           ${row("Beef Cattle", n(r.beefCattle))}
-          ${row("Bulls Herd Size", n(r.bulls))}
-          ${row("Dairy XL", n(r.dairyXl))}
-          ${row("Total Milk Produced Per Day (Kg)", n(r.milkPerDay))}
-        </div>
-        <div class="dBox">
-          <h3>Farm</h3>
-          ${row("Farm Size (ha)", n(r.farmSize))}
-          ${row("Farm's Field Size (Ha)", n(r.fieldSize))}
-          ${row("Type of Barn", n(r.barnType))}
-          ${row("Number of Barns", n(r.barns))}
-          ${row("Type of Barn Floor", n(r.barnFloor))}
-          ${row("Floor Cleaning", n(r.floorCleaning))}
-          ${row("Grazing", n(r.grazing))}
         </div>
         <div class="dBox wide">
-          <h3>Installations</h3>
+          <h3>Systems</h3>
           <div class="dRows">
             <div>
               ${row("Milk Installation", n(r.milkInst))}
-              ${row("Milk Installation Make", n(r.milkInstMake))}
-              ${row("Milk Installation Install Year", n(r.milkInstYear, true))}
-              ${row("Number of Installations", n(r.installations))}
+              ${row("Feeding System", n(r.feeding))}
               ${row("Feed Pushing", n(r.feedPushing))}
             </div>
             <div>
+              ${row("Floor Cleaning", n(r.floorCleaning))}
+              ${row("Type of Barn Floor", n(r.barnFloor))}
+            </div>
+          </div>
+        </div>
+        <details class="dBox wide dMore">
+          <summary>Alle øvrige felter</summary>
+          <div class="dRows">
+            <div>
+              ${row("M3 Customer Number", esc(r.m3))}
+              ${row("VAT Number", esc(r.vat))}
+              ${row("Farm Number", esc(r.farmNumber))}
+              ${row("Service Area", esc(r.omraade))}
+              ${row("Billing Street", esc(r.adresse))}
+              ${row("Billing Zip/Postal Code", esc(r.postnr))}
+              ${row("Billing City", esc(r.by))}
+              ${row("Billing Country", esc(r.land))}
+              ${row("Primary Contact: Salutation", esc(r.kTitel))}
+              ${row("Primary Contact: Mobile", tel(r.kMobil))}
+              ${row("Primary Contact: Phone", tel(r.kTelefon))}
+              ${row("Bulls Herd Size", n(r.bulls))}
+              ${row("Dairy XL", n(r.dairyXl))}
+            </div>
+            <div>
+              ${row("Total Milk Produced Per Day (Kg)", n(r.milkPerDay))}
+              ${row("Farm Size (ha)", n(r.farmSize))}
+              ${row("Farm's Field Size (Ha)", n(r.fieldSize))}
+              ${row("Type of Barn", n(r.barnType))}
+              ${row("Number of Barns", n(r.barns))}
+              ${row("Grazing", n(r.grazing))}
+              ${row("Milk Installation Make", n(r.milkInstMake))}
+              ${row("Milk Installation Install Year", n(r.milkInstYear, true))}
+              ${row("Number of Installations", n(r.installations))}
               ${row("Manure System Make", n(r.manureMake))}
               ${row("Manure System Install Year", n(r.manureYear, true))}
-              ${row("Feeding System", n(r.feeding))}
               ${row("Feeding System Make", n(r.feedingMake))}
               ${row("Feeding System Install Year", n(r.feedingYear, true))}
             </div>
           </div>
-        </div>`;
+        </details>`;
       $("dFoot").textContent = r.opdateret ? `Sidst opdateret i Dataverse: ${fmtDateTime(r.opdateret)}` : "";
       $("dBackdrop").hidden = false;
       $("dClose").focus();
