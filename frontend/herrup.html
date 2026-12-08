@@ -396,6 +396,9 @@
     .dept-card:hover { border-color:#850c18; box-shadow:0 4px 12px rgba(133,12,24,.12); }
     .dept-card.leader { border-color:#850c18; border-width:2px; padding:9px 7px; }
     .dept-card.guest  { border-style:dashed; background:#fafafa; }
+    /* Ny chef-gruppe i samme afdelingslinje: luft + skillestreg før chefen */
+    .dept-card.group-start { margin-left:.9rem; position:relative; }
+    .dept-card.group-start::before { content:""; position:absolute; left:calc(-.65rem/2 - .9rem/2 - 1px); top:10%; bottom:10%; border-left:2px solid #e5e7eb; }
     .dept-card-from   { font-size:.58rem; font-weight:700; color:#850c18; background:#fdecee; border-radius:6px; padding:0 5px; margin-top:2px; }
 
     .dept-avatar {
@@ -3071,12 +3074,10 @@ if (window.updateHeaderStatus) {
           const isLeader = layout.leaders.has(u.id);
           const isGuest  = layout.guests.has(u.id);
           const card = document.createElement("div");
-          card.className = "dept-card" + (isLeader ? " leader" : "") + (isGuest ? " guest" : "");
-          const reportTo = layout.reportGuestOf?.get(u.id);
+          card.className = "dept-card" + (isLeader ? " leader" : "") + (isGuest ? " guest" : "")
+            + (layout.groupStart?.has(u.id) && row.childElementCount ? " group-start" : "");
           card.title = isGuest
-            ? (reportTo
-                ? `${u.displayName || ""} – har ${reportTo.displayName || ""} som leder, men står selv i ${u.department || "ingen afdeling"}`
-                : `${u.displayName || ""} – chef for afdelingen, men står selv i ${u.department || "ingen afdeling"}`)
+            ? `${u.displayName || ""} – chef for personer i ${deptName}, men står selv i ${u.department || "ingen afdeling"}`
             : (u.displayName || "");
           const phone = bizPhone(u) || u.mobilePhone || "";
           card.innerHTML = `
@@ -3113,17 +3114,16 @@ if (window.updateHeaderStatus) {
       return map;
     }
 
-    // Opstilling af én afdeling - KUN afdelingens egne medlemmer, plus chefen:
-    //  - Chefen = den person, som flest i afdelingen har som Manager i Entra
-    //    (kun medarbejdere uden egne medarbejdere tæller – lederes chef trækkes ikke ind).
-    //    Står chefen i afdelingen, rykkes han/hun først. Står chefen i en
-    //    anden afdeling, tilføjes chefen først (med sin egen afdeling på kortet).
-    //  - Derefter evt. andre ledere i afdelingen (medlemmer som er Manager for
-    //    andre i samme afdeling), og så resten alfabetisk.
-    //  - Er et medlem af afdelingen Manager for personer i ANDRE afdelinger
-    //    (fx servicechefen i Service over områdelederne), vises de personer
-    //    også her lige efter lederne – med deres egen afdeling på kortet.
-    //    De tæller ikke med i afdelingens antal.
+    // Opstilling af én afdeling (én linje pr. afdeling ud fra department i Entra).
+    // Kun afdelingens egne medlemmer - plus deres chefer fra andre afdelinger:
+    //  - Medlemmerne grupperes efter chef (Manager i Entra). Hver gruppe starter
+    //    med chefen og efterfølges af chefens folk i afdelingen.
+    //  - Står chefen i en anden afdeling, vises chefen først i gruppen med sin
+    //    egen afdeling på kortet (stiplet kort). Chefen tæller ikke med i antallet.
+    //  - Er et medlem selv chef for andre i afdelingen, kommer medlemmets folk
+    //    lige efter det: først chefens almindelige medarbejdere, derefter
+    //    underledere hver efterfulgt af deres egne folk.
+    //  - Grupper uden (kendt) chef kommer først; derefter chefer med flest folk.
     // Uden manager-data bruges titlen ("chef"/"leder") midlertidigt.
     // Afdelinger uden leder: alle står bare alfabetisk, og der tilføjes ingen chef.
     // (Kontor: to af personerne er toppen og har ingen Manager.)
@@ -3131,78 +3131,78 @@ if (window.updateHeaderStatus) {
 
     function deptLayout(deptName, members, reportsOf) {
       const byName = (a, b) => (a.displayName || "").localeCompare(b.displayName || "", "da");
-      const leaders = new Map(); // id -> { rank, reports }
-      const guests  = new Set();
+      const leaders    = new Map(); // id -> { rank, reports }
+      const guests     = new Set(); // chefer fra andre afdelinger
+      const groupStart = new Set(); // kort der starter en ny chef-gruppe
 
       if (DEPTS_WITHOUT_LEADER.includes(String(deptName).trim().toLowerCase())) {
-        return { top: [], rest: [...members].sort(byName), leaders, guests };
+        return { top: [], rest: [...members].sort(byName), leaders, guests, groupStart };
       }
 
       if (!reportsOf.size) {
         const top  = members.filter(isLeaderTitle).sort(byName);
         const rest = members.filter(u => !isLeaderTitle(u)).sort(byName);
         top.forEach(u => leaders.set(u.id, { rank: 0, reports: 0 }));
-        return { top, rest, leaders, guests };
+        return { top, rest, leaders, guests, groupStart };
       }
 
       const memberIds = new Set(members.map(u => u.id));
+      const hasMgr = u => u.managerId && u.managerId !== u.id;
 
-      // Hvor mange i afdelingen har hver person som Manager?
-      // Ledere tæller ikke med her – ellers bliver lederens egen chef (fx
-      // direktøren over servicechefen) valgt som chef for afdelingen.
-      const count = new Map();
-      members.forEach(u => {
-        if (reportsOf.has(u.id)) return;
-        if (u.managerId && u.managerId !== u.id) count.set(u.managerId, (count.get(u.managerId) || 0) + 1);
-      });
+      // Medlemmets folk i samme afdeling
+      const subsOf = id => (reportsOf.get(id) || []).filter(r => r.id !== id && memberIds.has(r.id));
+      // Almindelige medarbejdere først (alfabetisk), derefter underledere (flest folk først)
+      const orderSubs = list => {
+        const plain = list.filter(u => !subsOf(u.id).length).sort(byName);
+        const leads = list.filter(u =>  subsOf(u.id).length)
+          .sort((a, b) => subsOf(b.id).length - subsOf(a.id).length || byName(a, b));
+        return [...plain, ...leads];
+      };
 
-      // Chefen: flest rapporter i afdelingen. Uafgjort -> en i afdelingen foretrækkes.
-      let chefId = null, best = 0;
-      count.forEach((n, id) => {
-        if (n > best || (n === best && memberIds.has(id) && !memberIds.has(chefId))) { chefId = id; best = n; }
-      });
-
-      const top = [];
-      if (chefId) {
-        const chef = byId.get(chefId);
-        if (chef) {
-          leaders.set(chef.id, { rank: 0, reports: best });
-          if (!memberIds.has(chef.id) && deptName !== "Uden afdeling") guests.add(chef.id);
-          if (memberIds.has(chef.id) || guests.has(chef.id)) top.push(chef);
+      const order = [];
+      const seen  = new Set();
+      const walk  = u => {
+        if (seen.has(u.id)) return;
+        seen.add(u.id);
+        const subs = subsOf(u.id);
+        if (subs.length) {
+          leaders.set(u.id, { rank: 1, reports: subs.length });
+          // Skillestreg før en underleder - men ikke lige efter sin egen chef
+          if (order.length && order[order.length - 1].id !== u.managerId) groupStart.add(u.id);
         }
-      }
+        order.push(u);
+        orderSubs(subs).forEach(walk);
+      };
 
-      // Medarbejdere i andre afdelinger, som et medlem af afdelingen er Manager for
-      const crossOf = new Map();          // medlem-id -> [rapporter i andre afdelinger]
-      const reportGuestOf = new Map();    // rapport-id -> leder i denne afdeling
-      if (deptName !== "Uden afdeling") {
-        members.forEach(m => {
-          const list = (reportsOf.get(m.id) || [])
-            .filter(r => !memberIds.has(r.id) && r.id !== chefId && !reportGuestOf.has(r.id));
-          if (!list.length) return;
-          crossOf.set(m.id, list.sort(byName));
-          list.forEach(r => reportGuestOf.set(r.id, m));
-        });
-      }
-
-      // Andre ledere i afdelingen (Manager for andre i samme afdeling eller i andre afdelinger)
-      const nReports = u => (count.get(u.id) || 0) + (crossOf.get(u.id)?.length || 0);
-      const subLeaders = members
-        .filter(u => u.id !== chefId && (count.has(u.id) || crossOf.has(u.id)))
-        .sort((a, b) => nReports(b) - nReports(a) || byName(a, b));
-      subLeaders.forEach(u => leaders.set(u.id, { rank: 1, reports: nReports(u) }));
-      if (chefId && crossOf.has(chefId) && leaders.has(chefId)) leaders.get(chefId).reports += crossOf.get(chefId).length;
-      top.push(...subLeaders);
-
-      // Rapporterne fra andre afdelinger, i samme rækkefølge som deres ledere
-      top.slice().forEach(l => {
-        (crossOf.get(l.id) || []).forEach(r => { guests.add(r.id); top.push(r); });
+      // Toppen af afdelingen: medlemmer hvis chef ikke selv står i afdelingen
+      const roots  = members.filter(u => !hasMgr(u) || !memberIds.has(u.managerId));
+      const groups = new Map();  // chef-id ("" = ingen kendt chef) -> [medlemmer]
+      roots.forEach(u => {
+        const key = hasMgr(u) && byId.has(u.managerId) ? u.managerId : "";
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(u);
       });
 
-      const topIds = new Set(top.map(u => u.id));
-      const rest = members.filter(u => !topIds.has(u.id)).sort(byName);
+      // 1) Uden kendt chef
+      orderSubs(groups.get("") || []).forEach(walk);
 
-      return { top, rest, leaders, guests, reportGuestOf };
+      // 2) Hver chef fra en anden afdeling efterfulgt af sine folk
+      [...groups.entries()]
+        .filter(([id]) => id)
+        .sort((a, b) => b[1].length - a[1].length || byName(byId.get(a[0]), byId.get(b[0])))
+        .forEach(([chefId, list]) => {
+          const chef = byId.get(chefId);
+          guests.add(chef.id);
+          leaders.set(chef.id, { rank: 0, reports: list.length });
+          groupStart.add(chef.id);
+          order.push(chef);
+          orderSubs(list).forEach(walk);
+        });
+
+      // Sikkerhedsnet (fx cirkulære Manager-felter): resten alfabetisk
+      members.filter(u => !seen.has(u.id)).sort(byName).forEach(walk);
+
+      return { top: order, rest: [], leaders, guests, groupStart };
     }
 
     function isLeaderTitle(u) {
