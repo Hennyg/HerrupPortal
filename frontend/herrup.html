@@ -423,7 +423,14 @@
     }
 
     /* ── Udskriv afdelingsoversigt ────────────────────────────────────────── */
-    .orgToolbar { display:flex; justify-content:flex-end; margin-bottom:.75rem; }
+    .orgToolbar { display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap; margin-bottom:.75rem; }
+    .orgLegend { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem 1rem; font-size:.72rem; color:#4b5563; }
+    .orgLegend .lg-item { display:inline-flex; align-items:center; gap:.35rem; white-space:nowrap; }
+    .orgLegend .lg-box { display:inline-block; width:18px; height:14px; border:1px solid #e5e7eb; border-radius:4px; background:#fff; }
+    .orgLegend .lg-box.lg-leader { border:2px solid #850c18; }
+    .orgLegend .lg-box.lg-guest  { border-style:dashed; background:#fafafa; }
+    .orgLegend .lg-box.lg-guest:not(.lg-leader) { border-color:#9ca3af; }
+    .orgLegend .lg-sep { display:inline-block; width:0; height:14px; border-left:2px solid #e5e7eb; margin:0 6px; }
     #printDeptList label {
       display:flex; align-items:center; gap:8px; font-size:.86rem; color:#374151;
     }
@@ -812,6 +819,13 @@
     <!-- Org chart -->
     <div class="panel" id="orgView">
       <div class="orgToolbar">
+        <div class="orgLegend" aria-label="Forklaring">
+          <span class="lg-item"><span class="lg-box lg-leader"></span>Leder – har medarbejdere i afdelingen</span>
+          <span class="lg-item"><span class="lg-box lg-guest"></span>Står i en anden afdeling (afdelingen vises på kortet)</span>
+          <span class="lg-item"><span class="lg-box lg-leader lg-guest"></span>Chef fra en anden afdeling</span>
+          <span class="lg-item"><span class="lg-box"></span>Medarbejder i afdelingen</span>
+          <span class="lg-item"><span class="lg-sep"></span>Ny chef-gruppe</span>
+        </div>
         <button id="printOrgBtn" type="button" class="tab" title="Udskriv afdelingsoversigt" onclick="openPrintModal()">🖨️ Udskriv</button>
       </div>
       <div id="orgTree" style="padding:1rem 0;min-height:200px;">
@@ -3076,8 +3090,11 @@ if (window.updateHeaderStatus) {
           const card = document.createElement("div");
           card.className = "dept-card" + (isLeader ? " leader" : "") + (isGuest ? " guest" : "")
             + (layout.groupStart?.has(u.id) && row.childElementCount ? " group-start" : "");
+          const reportTo = layout.reportGuestOf?.get(u.id);
           card.title = isGuest
-            ? `${u.displayName || ""} – chef for personer i ${deptName}, men står selv i ${u.department || "ingen afdeling"}`
+            ? (reportTo
+                ? `${u.displayName || ""} – har ${reportTo.displayName || ""} som chef, men står selv i ${u.department || "ingen afdeling"}`
+                : `${u.displayName || ""} – chef for personer i ${deptName}, men står selv i ${u.department || "ingen afdeling"}`)
             : (u.displayName || "");
           const phone = bizPhone(u) || u.mobilePhone || "";
           card.innerHTML = `
@@ -3132,6 +3149,12 @@ if (window.updateHeaderStatus) {
     // (Kontor: to af personerne er toppen og har ingen Manager.)
     const DEPTS_WITHOUT_LEADER = ["kontor"];
 
+    // Undtagelse: i disse afdelinger vises ALLE, som afdelingens ledere har
+    // under sig - også dem, der står i en anden afdeling (fx Service, hvor
+    // servicechefens folk har andre afdelinger på sig). De vises også i
+    // deres egen afdeling. Små bogstaver.
+    const DEPTS_SHOW_ALL_REPORTS = ["service"];
+
     function deptLayout(deptName, members, reportsOf) {
       const byName = (a, b) => (a.displayName || "").localeCompare(b.displayName || "", "da");
       const leaders    = new Map(); // id -> { rank, reports }
@@ -3151,14 +3174,21 @@ if (window.updateHeaderStatus) {
 
       const memberIds = new Set(members.map(u => u.id));
       const hasMgr = u => u.managerId && u.managerId !== u.id;
+      const showAllReports = DEPTS_SHOW_ALL_REPORTS.includes(String(deptName).trim().toLowerCase());
+      const reportGuestOf  = new Map(); // gæst-id -> leder i afdelingen (undtagelsen)
 
       // Medlemmets folk i samme afdeling
       const subsOf = id => (reportsOf.get(id) || []).filter(r => r.id !== id && memberIds.has(r.id));
+      // Leder i afdelingen: har folk i afdelingen - eller (undtagelsen) folk overhovedet
+      const nLead  = u => showAllReports
+        ? (reportsOf.get(u.id) || []).filter(r => r.id !== u.id).length
+        : subsOf(u.id).length;
+      const isLead = u => nLead(u) > 0;
       // Almindelige medarbejdere først (alfabetisk), derefter underledere (flest folk først)
       const orderSubs = list => {
-        const plain = list.filter(u => !subsOf(u.id).length).sort(byName);
-        const leads = list.filter(u =>  subsOf(u.id).length)
-          .sort((a, b) => subsOf(b.id).length - subsOf(a.id).length || byName(a, b));
+        const plain = list.filter(u => !isLead(u)).sort(byName);
+        const leads = list.filter(u =>  isLead(u))
+          .sort((a, b) => nLead(b) - nLead(a) || byName(a, b));
         return [...plain, ...leads];
       };
 
@@ -3175,6 +3205,24 @@ if (window.updateHeaderStatus) {
         }
         order.push(u);
         orderSubs(subs).forEach(walk);
+
+        // Undtagelse (fx Service): lederens folk fra andre afdelinger
+        if (showAllReports) {
+          const cross = (reportsOf.get(u.id) || [])
+            .filter(r => r.id !== u.id && !memberIds.has(r.id) && !seen.has(r.id))
+            .sort((a, b) => (a.department || "").localeCompare(b.department || "", "da") || byName(a, b));
+          if (cross.length) {
+            const l = leaders.get(u.id) || { rank: 1, reports: 0 };
+            l.reports += cross.length;
+            leaders.set(u.id, l);
+          }
+          cross.forEach(r => {
+            seen.add(r.id);
+            guests.add(r.id);
+            reportGuestOf.set(r.id, u);
+            order.push(r);
+          });
+        }
       };
 
       // Toppen af afdelingen: medlemmer hvis chef ikke selv står i afdelingen
@@ -3193,8 +3241,8 @@ if (window.updateHeaderStatus) {
       //    egen chef (chefens chef) vises IKKE - kun afdelingschefen og ned.
       const extGroups = [...groups.entries()].filter(([id]) => id);
       extGroups
-        .flatMap(([, list]) => list.filter(u => subsOf(u.id).length))
-        .sort((a, b) => subsOf(b.id).length - subsOf(a.id).length || byName(a, b))
+        .flatMap(([, list]) => list.filter(isLead))
+        .sort((a, b) => nLead(b) - nLead(a) || byName(a, b))
         .forEach(u => {
           if (order.length) groupStart.add(u.id);
           walk(u);
@@ -3203,7 +3251,7 @@ if (window.updateHeaderStatus) {
       // 3) Almindelige medlemmer med chef i en anden afdeling:
       //    chefen vises først i gruppen, derefter chefens folk i afdelingen
       extGroups
-        .map(([chefId, list]) => [chefId, list.filter(u => !subsOf(u.id).length)])
+        .map(([chefId, list]) => [chefId, list.filter(u => !isLead(u))])
         .filter(([, list]) => list.length)
         .sort((a, b) => b[1].length - a[1].length || byName(byId.get(a[0]), byId.get(b[0])))
         .forEach(([chefId, list]) => {
@@ -3218,7 +3266,7 @@ if (window.updateHeaderStatus) {
       // Sikkerhedsnet (fx cirkulære Manager-felter): resten alfabetisk
       members.filter(u => !seen.has(u.id)).sort(byName).forEach(walk);
 
-      return { top: order, rest: [], leaders, guests, groupStart };
+      return { top: order, rest: [], leaders, guests, groupStart, reportGuestOf };
     }
 
     function isLeaderTitle(u) {
