@@ -5,6 +5,8 @@
 //
 //   Én linje pr. kunde   – kundefelter (+ serviceaftale-kolonner)
 //   Én linje pr. produkt – kundefelter + produktfelter + options (udstyr)
+//   Kontakter            – kontaktpersoner fra Kontakter-appen (ejere og/eller
+//                          andre ansatte), samlet i én celle pr. kunde
 //
 // Forudsætter kundelistens globale: filtered, COLDEF, KL_KOLONNER, ensureSa,
 // saFor, activeCols, esc – og KL_UDSTYR_KEYS fra udstyr.js.
@@ -65,6 +67,47 @@
     { id: 'b:bem', gruppe: 'Tomme kolonner', label: 'Bemærkning', blank: true, width: '45mm', title: 'Tom kolonne: Bemærkning' }
   ];
 
+  // ── Kontakter (fra Kontakter-appens postkasse via /api/kunde-kontakter) ──
+  // Matches på kundenummer uden foranstillede nuller, så 0080001234 = 80001234.
+  const nrKey = s => String(s ?? '').replace(/\D/g, '').replace(/^0+/, '');
+  let kontaktMap = null;         // nrKey → [kontakt, …] (ejere først)
+  let kontaktTyper = new Set(['ejer', 'ansat']);
+  async function ensureKontakter() {
+    if (kontaktMap) return;
+    msg('Henter kontakter…');
+    const r = await fetch('/api/kunde-kontakter', { cache: 'no-store' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `Kontakter: HTTP ${r.status}`);
+    kontaktMap = new Map();
+    for (const c of j.kontakter || []) {
+      const key = nrKey(c.kundenr);
+      if (!key) continue;
+      if (!kontaktMap.has(key)) kontaktMap.set(key, []);
+      kontaktMap.get(key).push(c);
+    }
+    kontaktMap.forEach(list => list.sort((a, b) => (b.ejer - a.ejer) || a.navn.localeCompare(b.navn, 'da')));
+    msg('');
+  }
+  function kontakterFor(k) {
+    return (kontaktMap?.get(nrKey(k.kundenr)) || [])
+      .filter(c => kontaktTyper.has(c.ejer ? 'ejer' : 'ansat'));
+  }
+  // Én kontakt pr. linje i cellen; tomme værdier vises som "–", så linjerne
+  // passer sammen på tværs af kolonnerne. Ingen værdier overhovedet = tom celle.
+  const kontaktFelt = (key, label, get) => ({
+    id: 'c:' + key, gruppe: 'Kontakter', label, kontakt: true,
+    value: k => {
+      const v = kontakterFor(k).map(c => cleanText(get(c)));
+      return v.some(Boolean) ? v.map(x => x || '–').join('\n') : '';
+    }
+  });
+  const KONTAKT_FELTER = [
+    kontaktFelt('navn', 'Kontaktperson', c => c.navn),
+    kontaktFelt('tlf', 'Kontakt telefon', c => c.tlf),
+    kontaktFelt('mobil', 'Kontakt mobil', c => c.mobil),
+    kontaktFelt('mail', 'Kontakt e-mail', c => c.mail)
+  ];
+
   let produkter = null;          // alle aktive produkter (hentes første gang)
   let optionKeys = [...KL_UDSTYR_KEYS];
   // Option-nøgler sammenlignes uden hensyn til store/små bogstaver og mellemrum,
@@ -117,7 +160,9 @@
     .exReqWrap { position:relative; }
     .exGroup h4 .exReqBtn { color:#374151; border:1px solid #d1d5db; border-radius:6px; padding:1px 6px; background:#fff; }
     .exGroup h4 .exReqBtn.isSet { color:var(--red); border-color:var(--red); background:#fdf2f2; font-weight:700; }
-    .exReqPop { position:absolute; right:0; top:calc(100% + 4px); z-index:5; background:#fff; border:1px solid var(--border); border-radius:8px;
+    /* Placeres med JS (position:fixed), så rullelisten ikke klippes af
+       popupens kant eller ryger ud til venstre/højre */
+    .exReqPop { position:fixed; left:0; top:0; z-index:230; background:#fff; border:1px solid var(--border); border-radius:8px;
                 box-shadow:0 10px 30px rgba(0,0,0,.18); min-width:240px; max-width:340px; max-height:300px; overflow:auto; padding:6px 0;
                 text-transform:none; letter-spacing:0; color:#111; font-weight:400; }
     .exReqPop[hidden] { display:none; }
@@ -125,6 +170,11 @@
     .exReqPop label { display:flex; align-items:center; gap:6px; padding:3px 10px; font-size:13px; cursor:pointer; }
     .exReqPop label:hover { background:#f9fafb; }
     .exGroup label .exReqMark { color:var(--red); font-weight:700; margin-left:2px; }
+    .exGroup.kontakter { grid-column:1 / -1; }
+    .exKontaktBody { display:flex; gap:28px; flex-wrap:wrap; }
+    .exKontaktBody .exKTyper { border-right:1px solid var(--border); padding-right:28px; }
+    .exKontaktBody .exKSub { font-size:12px; color:#6b7280; margin-bottom:4px; }
+    .exKontaktBody .exKFelter { columns:2 200px; flex:1; }
     .exReqRow { font-size:14px; }
     .exReqRow select { height:32px; border:1px solid #d1d5db; border-radius:7px; padding:0 6px; font:inherit; font-size:14px; }
     .exFoot { display:flex; align-items:center; gap:8px; padding:12px 18px; border-top:1px solid var(--border); flex-wrap:wrap; }
@@ -189,14 +239,15 @@
     if (s?.kravMode) $('exReqMode').value = s.kravMode;
     if (s?.niveau) document.querySelector(`input[name=exNiveau][value="${s.niveau}"]`).checked = true;
     if (s?.titel) $('exOverskrift').value = s.titel;
+    if (Array.isArray(s?.kontaktTyper)) kontaktTyper = new Set(s.kontaktTyper);
   } catch {}
   function gem() {
-    try { localStorage.setItem(STORE, JSON.stringify({ felter: [...valgt], krav: [...krav], kravMode: $('exReqMode').value, niveau: niveau(), titel: $('exOverskrift').value })); } catch {}
+    try { localStorage.setItem(STORE, JSON.stringify({ felter: [...valgt], krav: [...krav], kravMode: $('exReqMode').value, niveau: niveau(), titel: $('exOverskrift').value, kontaktTyper: [...kontaktTyper] })); } catch {}
   }
   const niveau = () => document.querySelector('input[name=exNiveau]:checked').value;
 
   function alleFelter() {
-    return [...KUNDE_FELTER, ...PRODUKT_FELTER, ...optionKeys.map(optFelt), ...BLANK];
+    return [...KUNDE_FELTER, ...KONTAKT_FELTER, ...PRODUKT_FELTER, ...optionKeys.map(optFelt), ...BLANK];
   }
   // Valgte felter i fast rækkefølge; produkt/options kun ved én linje pr. produkt
   function valgteFelter() {
@@ -216,6 +267,27 @@
     $('exReqMode').hidden = aktive.length < 2;
   }
 
+  // Placér "Skal være udfyldt"-rullelisten under knappen, venstrestillet med
+  // knappen og holdt inden for vinduet (vendes opad, hvis der ikke er plads under).
+  function placerPop(btn, pop) {
+    pop.hidden = false;
+    pop.style.maxHeight = '';
+    const r = btn.getBoundingClientRect();
+    const w = pop.offsetWidth;
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+    const under = window.innerHeight - r.bottom - 12;
+    const over = r.top - 12;
+    const maxH = Math.max(120, Math.min(300, Math.max(under, over)));
+    pop.style.maxHeight = maxH + 'px';
+    const h = Math.min(pop.scrollHeight, maxH);
+    const top = (under >= h || under >= over) ? r.bottom + 4 : r.top - 4 - h;
+    pop.style.left = left + 'px';
+    pop.style.top = Math.max(8, top) + 'px';
+  }
+  const lukPops = () => wrap.querySelectorAll('.exReqPop').forEach(p => p.hidden = true);
+  wrap.querySelector('.exBody').addEventListener('scroll', lukPops);
+  window.addEventListener('resize', lukPops);
+
   function renderGroups() {
     const prod = niveau() === 'produkt';
     $('exOptFilterRow').hidden = !prod;
@@ -225,8 +297,10 @@
       ['Kemi rabat', KUNDE_FELTER.filter(f => f.gruppe === 'Kemi rabat'), true],
       ['Produkt', PRODUKT_FELTER, prod],
       ['Tomme kolonner', BLANK, true],
-      ['Options', optionKeys.map(optFelt), prod]
+      ['Options', optionKeys.map(optFelt), prod],
+      ['Kontakter', KONTAKT_FELTER, true]
     ];
+    const feltBoks = (f, on) => `<label><input type="checkbox" value="${esc(f.id)}"${valgt.has(f.id) ? ' checked' : ''}${on ? '' : ' disabled'}> ${esc(f.title || f.label)}${krav.has(f.id) && on ? '<span class="exReqMark" title="Skal være udfyldt">*</span>' : ''}</label>`;
     $('exGroups').innerHTML = grupper.map(([navn, felter, on]) => {
       const kanKrav = on && navn !== 'Tomme kolonner';
       const nKrav = felter.filter(f => krav.has(f.id)).length;
@@ -239,13 +313,25 @@
           </div>
         </span>` : '';
       return `
-      <div class="exGroup${on ? '' : ' disabled'}${navn === 'Options' ? ' options' : ''}" data-g="${esc(navn)}">
+      <div class="exGroup${on ? '' : ' disabled'}${navn === 'Options' ? ' options' : ''}${navn === 'Kontakter' ? ' kontakter' : ''}" data-g="${esc(navn)}">
         <h4>${esc(navn)}${on
           ? `<span class="exGroupBtns">${reqUi}<button type="button" data-all="${esc(navn)}">Markér alle / ingen</button></span>`
           : '<span style="text-transform:none;letter-spacing:0">kræver "én linje pr. produkt"</span>'}</h4>
+        ${navn === 'Kontakter' ? `
+        <div class="exKontaktBody">
+          <div class="exKTyper">
+            <div class="exKSub">Hvem skal med (fra Kontakter-appen)</div>
+            <label><input type="checkbox" data-ktype="ejer"${kontaktTyper.has('ejer') ? ' checked' : ''}> Ejere</label>
+            <label><input type="checkbox" data-ktype="ansat"${kontaktTyper.has('ansat') ? ' checked' : ''}> Andre ansatte</label>
+          </div>
+          <div style="flex:1;min-width:220px">
+            <div class="exKSub">Kolonner – én linje pr. kontaktperson i cellen</div>
+            <div class="exKFelter">${felter.map(f => feltBoks(f, on)).join('')}</div>
+          </div>
+        </div>` : `
         <div class="${navn === 'Options' ? 'exOptList' : ''}">
-          ${felter.map(f => `<label><input type="checkbox" value="${esc(f.id)}"${valgt.has(f.id) ? ' checked' : ''}${on ? '' : ' disabled'}> ${esc(f.title || f.label)}${krav.has(f.id) && on ? '<span class="exReqMark" title="Skal være udfyldt">*</span>' : ''}</label>`).join('')}
-        </div>
+          ${felter.map(f => feltBoks(f, on)).join('')}
+        </div>`}
       </div>`;
     }).join('');
     renderKravRow();
@@ -256,7 +342,7 @@
       const pop = b.nextElementSibling;
       const var_aaben = !pop.hidden;
       $('exGroups').querySelectorAll('.exReqPop').forEach(p => p.hidden = true);
-      pop.hidden = var_aaben;
+      if (!var_aaben) placerPop(b, pop);
     });
     $('exGroups').querySelectorAll('.exReqPop').forEach(pop => pop.addEventListener('click', e => e.stopPropagation()));
     $('exGroups').querySelectorAll('input[data-krav]').forEach(cb => cb.onchange = () => {
@@ -275,12 +361,16 @@
       }
       renderKravRow();
     });
-    $('exGroups').querySelectorAll('input[type=checkbox]:not([data-krav])').forEach(cb => cb.onchange = () => {
+    $('exGroups').querySelectorAll('input[type=checkbox]:not([data-krav]):not([data-ktype])').forEach(cb => cb.onchange = () => {
       cb.checked ? valgt.add(cb.value) : valgt.delete(cb.value);
       gem();
     });
+    $('exGroups').querySelectorAll('input[data-ktype]').forEach(cb => cb.onchange = () => {
+      cb.checked ? kontaktTyper.add(cb.dataset.ktype) : kontaktTyper.delete(cb.dataset.ktype);
+      gem();
+    });
     $('exGroups').querySelectorAll('[data-all]').forEach(b => b.onclick = () => {
-      const boxes = [...b.closest('.exGroup').querySelectorAll('input[type=checkbox]:not([data-krav])')];
+      const boxes = [...b.closest('.exGroup').querySelectorAll('input[type=checkbox]:not([data-krav]):not([data-ktype])')];
       const alle = boxes.every(cb => cb.checked);
       boxes.forEach(cb => { cb.checked = !alle; alle ? valgt.delete(cb.value) : valgt.add(cb.value); });
       gem();
@@ -336,6 +426,10 @@
       buildSaMap(j.items || []);
     }
     if (kravFelter.some(f => f.id.startsWith('k:rb_'))) await ensureRbFor();
+    if (fields.some(f => f.kontakt) || kravFelter.some(f => f.kontakt)) {
+      if (!kontaktTyper.size) throw new Error('Vælg Ejere og/eller Andre ansatte under Kontakter');
+      await ensureKontakter();
+    }
     const alleKrav = $('exReqMode').value !== 'mindst';
     const harTekst = (f, k, p) => String(f.value(k, p) ?? '').trim() !== '';
     const opfylder = (k, p) => !kravFelter.length ||
@@ -388,7 +482,8 @@
     const d = await build();
     const fields = d.fields.filter(f => !f.blank);
     const idx = d.fields.map((f, i) => f.blank ? -1 : i).filter(i => i >= 0);
-    const text = [fields.map(f => f.label).join('\t'), ...d.rows.map(r => idx.map(i => r[i]).join('\t'))].join('\n');
+    // Flere kontaktpersoner i én celle skrives som "A / B" (linjeskift ville splitte rækken)
+    const text = [fields.map(f => f.label).join('\t'), ...d.rows.map(r => idx.map(i => String(r[i] ?? '').replace(/\n/g, ' / ')).join('\t'))].join('\n');
     try {
       await navigator.clipboard.writeText(text);
     } catch {
@@ -445,7 +540,7 @@
       rows: d.rows.length ? d.rows : [headers.map(() => '')]
     });
     d.fields.forEach((f, i) => {
-      const longest = Math.max(Math.min(headers[i].length, 30), ...d.rows.map(r => String(r[i] || '').length));
+      const longest = Math.max(Math.min(headers[i].length, 30), ...d.rows.map(r => Math.max(0, ...String(r[i] || '').split('\n').map(x => x.length))));
       const col = ws.getColumn(i + 1);
       col.width = f.blank ? (f.id === 'b:kryds' ? 12 : 30) : Math.min(50, Math.max(f.option ? 8 : 10, longest + 2));
       col.alignment = { vertical: 'top', wrapText: true };
@@ -487,7 +582,7 @@
         table { width:100%; border-collapse:collapse; font-size:${small ? '9px' : '11px'}; }
         thead { display:table-header-group; }
         th { text-align:left; background:#f3f4f6; border:1px solid #d1d5db; padding:4px 5px; vertical-align:bottom; }
-        td { border:1px solid #e5e7eb; padding:4px 5px; vertical-align:top; }
+        td { border:1px solid #e5e7eb; padding:4px 5px; vertical-align:top; white-space:pre-line; }
         tr { page-break-inside:avoid; }
         td.num { text-align:right; color:#6b7280; width:1%; }
         th.opt { writing-mode:vertical-rl; transform:rotate(180deg); white-space:nowrap; max-height:120px; font-weight:600; }
