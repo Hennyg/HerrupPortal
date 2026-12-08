@@ -4,9 +4,11 @@
 //
 //   GET /api/person-calendar?user=<entra-id>&date=YYYY-MM-DD   (date valgfri = i dag)
 //
-// Returnerer KUN tidspunkter, status (optaget/foreløbig/fraværende ...) og
-// kategorier med farver - aldrig emne, sted, deltagere eller brødtekst.
-// Er et møde markeret "Privat", fjernes kategorierne også.
+// Returnerer tidspunkter, status (optaget/foreløbig/fraværende ...) og
+// kategorier med farver - aldrig sted, deltagere eller brødtekst.
+// Emnet (subject) medtages KUN, når den der kigger, står i samme afdeling
+// (department i Entra) som personen. Svaret har så showSubjects: true.
+// Er et møde markeret "Privat", fjernes kategorierne og emnet altid.
 //
 // Adgang: alle der er logget ind på portalen (route-reglen "/*" kræver
 // authenticated). Personen skal være medlem af "Alle - lely center herrup",
@@ -54,13 +56,18 @@ module.exports = async function (context, req) {
       return json(context, 404, { error: "Medarbejderen blev ikke fundet." });
     }
 
+    // Emner vises kun for kolleger i samme afdeling
+    const viewerId = principalId(req);
+    const showSubjects = await sameDepartment(token, viewerId, userId);
+
     const start = withOffset(`${date}T00:00:00`);
     const end = withOffset(`${addDays(date, 1)}T00:00:00`);
 
     const url =
       `${GRAPH}/users/${encodeURIComponent(userId)}/calendarView` +
       `?startDateTime=${encodeURIComponent(start)}&endDateTime=${encodeURIComponent(end)}` +
-      `&$select=start,end,isAllDay,showAs,categories,sensitivity,isCancelled&$orderby=start/dateTime&$top=200`;
+      `&$select=start,end,isAllDay,showAs,categories,sensitivity,isCancelled${showSubjects ? ",subject" : ""}` +
+      `&$orderby=start/dateTime&$top=200`;
 
     const r = await fetch(url, { headers: { Authorization: `Bearer ${token}`, Prefer: `outlook.timezone="${TZ}"` } });
     const j = await r.json();
@@ -78,7 +85,7 @@ module.exports = async function (context, req) {
       .map(e => {
         const isPrivate = e.sensitivity === "private" || e.sensitivity === "confidential";
         const cats = isPrivate ? [] : (e.categories || []);
-        return {
+        const ev = {
           start: localIso(e.start?.dateTime),
           end: localIso(e.end?.dateTime),
           isAllDay: e.isAllDay === true,
@@ -86,10 +93,12 @@ module.exports = async function (context, req) {
           isPrivate,
           categories: cats.map(name => ({ name, color: colors?.[name.toLowerCase()] || fallbackColor(name) }))
         };
+        if (showSubjects && !isPrivate) ev.subject = String(e.subject || "").trim();
+        return ev;
       })
       .filter(e => e.start && e.end);
 
-    return json(context, 200, { date, events, categoryColorsFromOutlook: !!colors });
+    return json(context, 200, { date, events, showSubjects, categoryColorsFromOutlook: !!colors });
   } catch (e) {
     context.log("PERSON-CALENDAR ERROR", e.message);
     return json(context, 500, { error: "Kunne ikke hente kalenderen.", details: e.message });
@@ -97,6 +106,37 @@ module.exports = async function (context, req) {
 };
 
 // ============ Hjælpere ============
+
+// Entra-id på den der er logget ind (fra Static Web Apps)
+function principalId(req) {
+  try {
+    const cp = JSON.parse(Buffer.from(req.headers["x-ms-client-principal"] || "", "base64").toString("utf8"));
+    const id = String(cp.userId || "").trim();
+    return /^[0-9a-f-]{36}$/i.test(id) ? id : "";
+  } catch {
+    return "";
+  }
+}
+
+// Samme (ikke-tomme) department i Entra? Fejler opslaget, vises emner ikke.
+async function sameDepartment(token, viewerId, userId) {
+  if (!viewerId) return false;
+  if (viewerId.toLowerCase() === userId.toLowerCase()) return true;   // egen kalender
+  try {
+    const dept = async id => {
+      const r = await fetch(`${GRAPH}/users/${encodeURIComponent(id)}?$select=department`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!r.ok) return "";
+      const j = await r.json();
+      return String(j.department || "").trim().toLowerCase();
+    };
+    const [a, b] = await Promise.all([dept(viewerId), dept(userId)]);
+    return !!a && a === b;
+  } catch {
+    return false;
+  }
+}
 
 async function getGraphToken() {
   const tenant = process.env.DV_TENANT_ID, clientId = process.env.DV_CLIENT_ID, clientSecret = process.env.DV_CLIENT_SECRET;
@@ -184,3 +224,6 @@ function localIso(dt) {
   const s = String(dt || "");
   return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s) ? s.slice(0, 16) + ":00" : "";
 }
+
+
+

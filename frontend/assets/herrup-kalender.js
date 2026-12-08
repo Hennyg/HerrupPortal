@@ -2,7 +2,8 @@
 //
 // Tilføjer fanen "Kalender" i personkortet på herrup.html (samme mønster som
 // "Vagt/Ferie" i herrup-vagtferie.js). Viser personens dag som en tidslinje:
-// kun tidspunkter, status og kategorier med farver - aldrig mødeemner.
+// tidspunkter, status og kategorier med farver. Mødeemner vises kun, når man
+// står i samme afdeling som personen (API'et sender så "subject" med).
 // Data: /api/person-calendar?user=<id>&date=YYYY-MM-DD
 //
 // Er kalenderen tom, og står personen i vagt/ferieplanen med fx Syg eller
@@ -197,11 +198,13 @@
     const fg = textOn(bg);
     const status = (SHOW_AS[ev.showAs] || SHOW_AS.unknown).text;
     const time = ev.isAllDay ? "Hele dagen" : `${hhmm(ev.start)}–${hhmm(ev.end)}`;
-    const chips = (ev.categories || []).slice(1).map(c =>
+    // Med emne vises alle kategorier som mærker; ellers er den første kategori teksten
+    const chips = (ev.categories || []).slice(ev.subject ? 0 : 1).map(c =>
       `<span class="hk-chip" style="background:${esc(c.color)};color:${textOn(c.color)}">${esc(c.name)}</span>`).join("");
     const first = ev.categories?.[0]?.name;
-    const label = [time, first || status, ev.isPrivate ? "Privat" : ""].filter(Boolean).join(" · ");
-    const title = [time, status, ...(ev.categories || []).map(c => c.name), ev.isPrivate ? "Privat" : "", ev.fromPlan ? "fra vagt/ferieplanen" : ""].filter(Boolean).join(" · ");
+    const subject = ev.subject || "";
+    const label = [time, subject || first || status, ev.isPrivate ? "Privat" : ""].filter(Boolean).join(" · ");
+    const title = [time, subject, status, ...(ev.categories || []).map(c => c.name), ev.isPrivate ? "Privat" : "", ev.fromPlan ? "fra vagt/ferieplanen" : ""].filter(Boolean).join(" · ");
     return `<div class="hk-ev ${esc(ev.showAs)}" style="${style}background-color:${esc(bg)};color:${fg}" title="${esc(title)}">
       <span class="t">${esc(label)}</span>${chips ? `<div>${chips}</div>` : ""}
     </div>`;
@@ -300,3 +303,6 @@
     new MutationObserver(() => addModalTab()).observe(document.documentElement, { childList: true, subtree: true });
   });
 })();
+
+
+
