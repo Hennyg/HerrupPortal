@@ -8,8 +8,10 @@
 // "Alle - lely center herrup" med samme afdeling. Henter deres free/busy via
 // Graph getSchedule i halvtimes-intervaller 07-17.
 //
-// Returnerer KUN en statuskode pr. halve time - aldrig emner, tider på møder,
-// kategorier eller andet:
+// Returnerer en statuskode pr. halve time. Emner returneres KUN, når den der
+// kigger, selv står i samme afdeling (department i Entra) - så får hver person
+// også "events" med emne og tid (showSubjects: true). Private aftaler udelades.
+// Statuskoder:
 //   0 = ledig, 1 = foreløbig, 2 = optaget, 3 = fraværende, 4 = arbejder andetsteds
 // (frontend samler 1/2/3 til "optaget")
 //
@@ -94,12 +96,20 @@ module.exports = async function (context, req) {
       }
     }
 
+    // Emner kun til kolleger i samme afdeling
+    const viewerId = principalId(req);
+    const viewer = viewerId ? members.find(m => m.id.toLowerCase() === viewerId.toLowerCase()) : null;
+    const showSubjects = !!viewer && (viewer.department || "").trim().toLowerCase() === department.toLowerCase();
+    const eventsById = showSubjects ? await subjectsFor(token, colleagues, date) : new Map();
+
     const people = colleagues.map(m => {
       const v = views.get((m.mail || m.userPrincipalName).toLowerCase()) || { view: "", error: "Kalender ikke tilgængelig" };
-      return { id: m.id, name: m.displayName || m.mail, jobTitle: m.jobTitle || "", view: v.view, error: v.error };
+      const p = { id: m.id, name: m.displayName || m.mail, jobTitle: m.jobTitle || "", view: v.view, error: v.error };
+      if (showSubjects) p.events = eventsById.get(m.id) || [];
+      return p;
     });
 
-    return json(context, 200, { date, department, startHour: START_HOUR, endHour: END_HOUR, stepMin: STEP_MIN, people });
+    return json(context, 200, { date, department, startHour: START_HOUR, endHour: END_HOUR, stepMin: STEP_MIN, showSubjects, people });
   } catch (e) {
     context.log("DEPARTMENT-CALENDAR ERROR", e.message);
     return json(context, 500, { error: "Kunne ikke hente afdelingens kalendere.", details: e.message });
@@ -107,6 +117,71 @@ module.exports = async function (context, req) {
 };
 
 // ============ Hjælpere ============
+
+// Entra-id på den der er logget ind (fra Static Web Apps)
+function principalId(req) {
+  try {
+    const cp = JSON.parse(Buffer.from(req.headers["x-ms-client-principal"] || "", "base64").toString("utf8"));
+    const id = String(cp.userId || "").trim();
+    return /^[0-9a-f-]{36}$/i.test(id) ? id : "";
+  } catch {
+    return "";
+  }
+}
+
+// Aftaler med emne for hver kollega i tidsrummet START_HOUR-END_HOUR.
+// id -> [{ s, e, subject, allDay }]  (s/e = minutter fra midnat, dansk tid)
+// Private og aflyste aftaler udelades. Fejler en kalender, får personen bare ingen emner.
+async function subjectsFor(token, colleagues, date) {
+  const start = withOffset(`${date}T${pad(START_HOUR)}:00:00`);
+  const end   = withOffset(`${date}T${pad(END_HOUR)}:00:00`);
+  const out = new Map();
+  const toMin = dt => {
+    const s = String(dt || "");
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) return null;
+    if (s.slice(0, 10) < date) return 0;
+    if (s.slice(0, 10) > date) return 24 * 60;
+    return Number(s.slice(11, 13)) * 60 + Number(s.slice(14, 16));
+  };
+
+  const one = async m => {
+    try {
+      const url = `${GRAPH}/users/${encodeURIComponent(m.id)}/calendarView` +
+        `?startDateTime=${encodeURIComponent(start)}&endDateTime=${encodeURIComponent(end)}` +
+        `&$select=subject,start,end,isAllDay,sensitivity,isCancelled&$orderby=start/dateTime&$top=100`;
+      const r = await fetch(url, { headers: { Authorization: `Bearer ${token}`, Prefer: `outlook.timezone="${TZ}"` } });
+      if (!r.ok) return;
+      const j = await r.json();
+      out.set(m.id, (j.value || [])
+        .filter(e => e.isCancelled !== true && e.sensitivity !== "private" && e.sensitivity !== "confidential")
+        .map(e => ({
+          s: e.isAllDay ? 0 : toMin(e.start?.dateTime),
+          e: e.isAllDay ? 24 * 60 : toMin(e.end?.dateTime),
+          subject: String(e.subject || "").trim(),
+          allDay: e.isAllDay === true
+        }))
+        .filter(e => e.s !== null && e.e !== null && e.subject));
+    } catch { /* ingen emner for denne person */ }
+  };
+
+  // Højst 5 kald ad gangen
+  for (let i = 0; i < colleagues.length; i += 5) {
+    await Promise.all(colleagues.slice(i, i + 5).map(one));
+  }
+  return out;
+}
+
+// "2026-10-02T07:00:00" (dansk tid) -> "2026-10-02T07:00:00+02:00"
+function withOffset(local) {
+  const [d, t] = local.split("T");
+  const [y, m, dd] = d.split("-").map(Number);
+  const [h, mi] = t.split(":").map(Number);
+  const probe = new Date(Date.UTC(y, m - 1, dd, h, mi) - 60 * 60000);
+  const name = new Intl.DateTimeFormat("en-US", { timeZone: TZ, timeZoneName: "longOffset" })
+    .formatToParts(probe).find(p => p.type === "timeZoneName")?.value || "GMT+01:00";
+  const off = name === "GMT" ? "+00:00" : name.replace("GMT", "");
+  return `${local.slice(0, 19)}${off}`;
+}
 
 async function getGraphToken() {
   if (tokenCache && tokenCache.exp > Date.now() + 60000) return tokenCache.token;
@@ -159,3 +234,6 @@ function pad(n) { return String(n).padStart(2, "0"); }
 function todayLocal() {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
+
+
+

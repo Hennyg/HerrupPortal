@@ -5,8 +5,10 @@
 // om side som mødelokale-oversigten i Flyveborde: personer som kolonner,
 // halve timer som rækker, med dagvælger.
 //
-// Kun farvekoder - ledig / optaget / arbejder andetsteds. Ingen mødeinfo.
-// Fraværende og foreløbig vises som optaget.
+// Farvekoder - ledig / optaget / arbejder andetsteds. Fraværende og
+// foreløbig vises som optaget. Står man selv i afdelingen, sender API'et
+// også mødeemner med (showSubjects) - de vises i den halve time, hvor mødet
+// starter, og i tooltip. Ellers vises ingen mødeinfo.
 //
 // Er en persons kalender tom, og står personen i vagt/ferieplanen med fx Syg
 // eller Ferie, farves hele dagen som fravær og teksten står ved navnet.
@@ -99,6 +101,11 @@
       td.ha-absent  { background:repeating-linear-gradient(-45deg, rgba(255,255,255,.28) 0 3px, transparent 3px 7px), ${ABSENCE_BG()}; }
       table.ha-sched th.col .ab { color:#850c18; font-weight:600; }
       td.ha-past    { opacity:.45; }
+      table.ha-sched td { overflow:hidden; }
+      .ha-subj { display:block; font-size:.62rem; line-height:20px; padding:0 4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+                 color:#fff; font-weight:600; text-shadow:0 1px 1px rgba(0,0,0,.35); text-align:left; }
+      td.ha-free .ha-subj, td.ha-unknown .ha-subj { color:#1e3a8a; text-shadow:none; }
+      table.ha-sched.vertical .ha-subj { display:none; }
       .ha-legend .free    { background:#dbeafe; border:1px solid #1e3a8a; box-sizing:border-box; }
       .ha-legend .busy    { background:repeating-linear-gradient(45deg, rgba(255,255,255,.18) 0 4px, transparent 4px 8px), #c2410c; }
       .ha-legend .away    { background:radial-gradient(rgba(255,255,255,.35) 1.5px, transparent 1.6px) 0 0/5px 5px, #0f766e; }
@@ -279,10 +286,15 @@
       for (const p of people) {
         const abs = absences.get(p.id);
         const st = abs ? "absent" : p.view ? (CODE[p.view[i]] || "unknown") : "unknown";
+        // Mødeemner (kun når API'et sender dem - samme afdeling)
+        const evs = (p.events || []).filter(ev => ev.s < e && ev.e > s);
+        const subj = [...new Set(evs.map(ev => ev.subject))].join(" · ");
+        const starts = (p.events || []).filter(ev => (ev.s >= s && ev.s < e) || (i === 0 && ev.s < s && ev.e > s));
+        const label = starts.map(ev => ev.subject).join(" · ");
         const tip = abs
           ? `${p.name}: ${abs.text} (vagt/ferieplanen)`
-          : `${p.name} ${minToHhmm(s)}–${minToHhmm(e)}: ${p.error && !p.view ? p.error : TEXT[st]}`;
-        html += `<td class="ha-${st}${past ? " ha-past" : ""}" title="${esc(tip)}"></td>`;
+          : `${p.name} ${minToHhmm(s)}–${minToHhmm(e)}: ${p.error && !p.view ? p.error : TEXT[st]}${subj ? ` – ${subj}` : ""}`;
+        html += `<td class="ha-${st}${past ? " ha-past" : ""}" title="${esc(tip)}">${label ? `<span class="ha-subj">${esc(label)}</span>` : ""}</td>`;
       }
       html += `</tr>`;
     }
@@ -321,3 +333,6 @@
     new MutationObserver(() => addModalTab()).observe(document.documentElement, { childList: true, subtree: true });
   });
 })();
+
+
+
