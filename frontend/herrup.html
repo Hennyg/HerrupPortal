@@ -3118,8 +3118,11 @@ if (window.updateHeaderStatus) {
     // Kun afdelingens egne medlemmer - plus deres chefer fra andre afdelinger:
     //  - Medlemmerne grupperes efter chef (Manager i Entra). Hver gruppe starter
     //    med chefen og efterfølges af chefens folk i afdelingen.
-    //  - Står chefen i en anden afdeling, vises chefen først i gruppen med sin
-    //    egen afdeling på kortet (stiplet kort). Chefen tæller ikke med i antallet.
+    //  - Er afdelingschefen selv medlem af afdelingen, vises hans/hendes chef
+    //    ikke (kun afdelingschefen og ned).
+    //  - Har et almindeligt medlem sin chef i en anden afdeling, vises chefen
+    //    først i gruppen med sin egen afdeling på kortet (stiplet kort).
+    //    Chefen tæller ikke med i antallet.
     //  - Er et medlem selv chef for andre i afdelingen, kommer medlemmets folk
     //    lige efter det: først chefens almindelige medarbejdere, derefter
     //    underledere hver efterfulgt af deres egne folk.
@@ -3186,9 +3189,22 @@ if (window.updateHeaderStatus) {
       // 1) Uden kendt chef
       orderSubs(groups.get("") || []).forEach(walk);
 
-      // 2) Hver chef fra en anden afdeling efterfulgt af sine folk
-      [...groups.entries()]
-        .filter(([id]) => id)
+      // 2) Afdelingens egne chefer (medlemmer med folk i afdelingen): deres
+      //    egen chef (chefens chef) vises IKKE - kun afdelingschefen og ned.
+      const extGroups = [...groups.entries()].filter(([id]) => id);
+      extGroups
+        .flatMap(([, list]) => list.filter(u => subsOf(u.id).length))
+        .sort((a, b) => subsOf(b.id).length - subsOf(a.id).length || byName(a, b))
+        .forEach(u => {
+          if (order.length) groupStart.add(u.id);
+          walk(u);
+        });
+
+      // 3) Almindelige medlemmer med chef i en anden afdeling:
+      //    chefen vises først i gruppen, derefter chefens folk i afdelingen
+      extGroups
+        .map(([chefId, list]) => [chefId, list.filter(u => !subsOf(u.id).length)])
+        .filter(([, list]) => list.length)
         .sort((a, b) => b[1].length - a[1].length || byName(byId.get(a[0]), byId.get(b[0])))
         .forEach(([chefId, list]) => {
           const chef = byId.get(chefId);
@@ -3196,7 +3212,7 @@ if (window.updateHeaderStatus) {
           leaders.set(chef.id, { rank: 0, reports: list.length });
           groupStart.add(chef.id);
           order.push(chef);
-          orderSubs(list).forEach(walk);
+          list.sort(byName).forEach(walk);
         });
 
       // Sikkerhedsnet (fx cirkulære Manager-felter): resten alfabetisk
