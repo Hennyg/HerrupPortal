@@ -265,8 +265,16 @@ const COLS = {
   produktnr:{ label:'Prod. nr', text:p => p.produktnr || '' },
   serienr:  { label:'SN',       text:p => p.serienr || '' },
   datoer:   { label:'Datoer',
-              text:p => `Inst: ${dateText(p.installationsdato)} Garanti: ${dateText(p.garantistart)} - ${dateText(p.garantiudloeb)}`,
-              html:p => `<span class="small">Inst: ${esc(dateText(p.installationsdato))}<br>Garanti: ${esc(dateText(p.garantistart))} - ${esc(dateText(p.garantiudloeb))}</span>` },
+              text:p => `Inst: ${dateText(p.installationsdato)} Garanti: ${dateText(p.garantistart)} - ${dateText(p.garantiudloeb)} Current inst.: ${dateText(currentInst(p))}`,
+              // Garanti-linjen står med fed, når der er en dato i garantien.
+              // "Current inst. dato (ved brugt)" vises under garantien.
+              html:p => {
+                const garanti = `Garanti: ${esc(dateText(p.garantistart))} - ${esc(dateText(p.garantiudloeb))}`;
+                const cur = dateText(currentInst(p));
+                return `<span class="small">Inst: ${esc(dateText(p.installationsdato))}`
+                  + `<br>${harGaranti(p) ? `<b>${garanti}</b>` : garanti}`
+                  + `<br><span title="Current inst. dato (ved brugt)">Current inst.: ${esc(cur)}</span></span>`;
+              } },
   kontrakt: { label:'Kontrakt', text:p => p.kontrakt || '' },
   aktiv:    { label:'Aktiv',
               text:p => isXX(p) ? 'Ikke aktiv' : 'Aktiv',
@@ -318,6 +326,15 @@ const filters = {}; // kolonne-nøgle -> filtertekst (huskes på tværs af visni
 // "xx" i installationsdato (fx "xx-xx-xxxx" på projektprodukter) betyder,
 // at produktet ikke er aktivt endnu
 function isXX(p){ return /xx/i.test(String(p.installationsdato || '')); }
+// Der er en garanti, hvis start eller udløb indeholder en rigtig dato (ikke "xx-xx-xxxx")
+function harGaranti(p){ return [p.garantistart, p.garantiudloeb].some(v => /\d{4}/.test(String(v || ''))); }
+// "Current inst. dato (ved brugt)": eget felt fra API'et – eller, hvis robotten har lagt
+// Excel-kolonnen i options (cr1eb_lch_udstyr), den nøgle der starter med "Current"
+function currentInst(p){
+  if (p.currentinstdato) return p.currentinstdato;
+  const k = Object.keys(p.udstyr || {}).find(x => /^\s*current/i.test(x));
+  return k ? p.udstyr[k] : '';
+}
 // Datoerne ligger som tekst i Dataverse i dansk format (dd-mm-åååå), som i Excel.
 // De må IKKE sendes gennem new Date(): browseren læser "10-12-2025" som
 // amerikansk måned-dag (12. oktober), og "28-01-2019" som ugyldig.
@@ -966,3 +983,6 @@ load();
   <script src="/assets/track.js" defer></script>
 </body>
 </html>
+
+
+

@@ -22,6 +22,19 @@ async function harFakturaFelt() {
   return fakturaOk;
 }
 
+// "Current inst. dato (ved brugt)" fra regnearket gemmes i cr1eb_lch_currentinstdato
+// på produktet – hvis kolonnen findes i Dataverse. Findes den ikke, udelades den.
+const CURRENT_FIELD = "cr1eb_lch_currentinstdato";
+let currentOk = null;
+async function harCurrentFelt() {
+  if (currentOk !== null) return currentOk;
+  try {
+    await dvFetch(`EntityDefinitions(LogicalName='cr1eb_lch_kundeprodukt')/Attributes(LogicalName='${CURRENT_FIELD}')?$select=LogicalName`);
+    currentOk = true;
+  } catch { currentOk = false; }
+  return currentOk;
+}
+
 function mapKunde(r) {
   return {
     id: r.cr1eb_lch_kundeid,
@@ -61,6 +74,7 @@ function mapProdukt(r) {
     installationsdato: r.cr1eb_lch_installationsdato || "",
     garantistart: r.cr1eb_lch_garantistart || "",
     garantiudloeb: r.cr1eb_lch_garantiudloeb || "",
+    currentinstdato: r[CURRENT_FIELD] || "",
     note: r.cr1eb_lch_note || "",
     aktiv: r.cr1eb_lch_aktiv ?? true,
     sidstImporteret: r.cr1eb_lch_sidst_importeret || "",
@@ -95,7 +109,7 @@ module.exports = async function (context, req) {
       ? `cr1eb_lch_kundeid eq ${id}`
       : `cr1eb_lch_kundenr eq '${esc(kundenr)}'`;
 
-    const faktura = await harFakturaFelt();
+    const [faktura, current] = await Promise.all([harFakturaFelt(), harCurrentFelt()]);
     const kundeData = await dvFetch(`${KUNDE_TABLE}?$select=cr1eb_lch_kundeid,cr1eb_lch_kundenr,cr1eb_lch_navn,cr1eb_lch_chr,cr1eb_lch_omraade,cr1eb_lch_kundestatus,cr1eb_lch_aktiv,cr1eb_lch_sidst_importeret,modifiedon${faktura ? "," + FAKTURA_FIELD : ""}&$filter=${encodeURIComponent(kundeFilter)}&$top=1`);
     const kunde = (kundeData.value || [])[0];
     if (!kunde) return json(context, 404, { error: "Kunde ikke fundet" });
@@ -107,7 +121,7 @@ module.exports = async function (context, req) {
 
     const adresser = (await fetchAll(`${ADRESSE_TABLE}?$select=cr1eb_lch_kundeadresseid,cr1eb_lch_adressekey,cr1eb_lch_adresse,cr1eb_lch_postnr,cr1eb_lch_by,cr1eb_lch_omraade,cr1eb_lch_aktiv&$filter=${encodeURIComponent(adresseFilter)}&$orderby=cr1eb_lch_adresse asc&$top=5000`)).map(mapAdresse);
 
-    const produkter = (await fetchAll(`${PRODUKT_TABLE}?$select=cr1eb_lch_kundeproduktid,cr1eb_lch_kundeproduktnavn,cr1eb_lch_kundenr,cr1eb_lch_adressekey,cr1eb_lch_produkt,cr1eb_lch_produktnr,cr1eb_lch_serienr,cr1eb_lch_kontrakt,cr1eb_lch_matchstatus,cr1eb_lch_datakvalitet,cr1eb_lch_installationsdato,cr1eb_lch_garantistart,cr1eb_lch_garantiudloeb,cr1eb_lch_note,cr1eb_lch_aktiv,cr1eb_lch_sidst_importeret,cr1eb_lch_udstyr,cr1eb_lch_naesteservicedato,cr1eb_lch_naesteservicetype,cr1eb_lch_tagstype,cr1eb_lch_recognition,cr1eb_lch_receiver&$filter=${encodeURIComponent(produktFilter)}&$orderby=cr1eb_lch_produkt asc&$top=5000`)).map(mapProdukt);
+    const produkter = (await fetchAll(`${PRODUKT_TABLE}?$select=cr1eb_lch_kundeproduktid,cr1eb_lch_kundeproduktnavn,cr1eb_lch_kundenr,cr1eb_lch_adressekey,cr1eb_lch_produkt,cr1eb_lch_produktnr,cr1eb_lch_serienr,cr1eb_lch_kontrakt,cr1eb_lch_matchstatus,cr1eb_lch_datakvalitet,cr1eb_lch_installationsdato,cr1eb_lch_garantistart,cr1eb_lch_garantiudloeb,cr1eb_lch_note,cr1eb_lch_aktiv,cr1eb_lch_sidst_importeret,cr1eb_lch_udstyr,cr1eb_lch_naesteservicedato,cr1eb_lch_naesteservicetype,cr1eb_lch_tagstype,cr1eb_lch_recognition,cr1eb_lch_receiver${current ? "," + CURRENT_FIELD : ""}&$filter=${encodeURIComponent(produktFilter)}&$orderby=cr1eb_lch_produkt asc&$top=5000`)).map(mapProdukt);
 
     json(context, 200, { kunde: k, adresser, produkter });
   } catch (e) {
