@@ -84,6 +84,9 @@
       @supports (height:100dvh) { .helpModal { height:100dvh; } }
       .helpBody { padding-bottom:calc(2rem + env(safe-area-inset-bottom, 0px)); }
     }
+    /* ── Toplinjen: nyhederne fylder hele bredden, tiles kun til højre ─────── */
+    .hero { grid-template-columns: minmax(0,1fr) minmax(190px,auto); }
+    @media (max-width: 720px) { .hero { grid-template-columns: 1fr; } }
   </style>
 </head>
 
@@ -111,7 +114,6 @@
 
 <div class="container">
 <div class="hero">
-<div id="primaryBoxLeft" class="primaryBox"></div>
 <div class="heroCenter">
 <div class="newsTile" id="newsTile">
 <button type="button" class="newsArrow off" id="newsPrev" aria-label="Forrige nyhed" title="Forrige">&#8249;</button>
@@ -244,7 +246,7 @@
 
 <script src="/assets/entraCache.js?v=20260925-warm"></script>
 <script src="/assets/newsTicker.js?v=20260925-2"></script>
-<script src="/assets/app.js?v=20261002-stat"></script>
+<script src="/assets/app.js?v=20261208-hero"></script>
 
 <script>
 // ── Status: personlige oplysninger ───────────────────────────────────────────
@@ -306,3 +308,6 @@ console.warn("SW register failed", e);
 </script>
 </body>
 </html>
+
+
+

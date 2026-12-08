@@ -872,36 +872,13 @@ function renderTileHTML(it) {
   return tileEl.outerHTML;
 }
 
-// ── Primær-bokse i toppen af forsiden (Admin: "Primær-boks 1/2") ────────────
-function renderPrimaryTileHTML(it) {
-  const target = (it.openMode || "newTab") === "sameTab" ? "_self" : "_blank";
-  const wrapper = document.createElement("div");
-  wrapper.innerHTML = `
-    <a class="primaryTile tileLink"
-       href="${esc(it.url)}"
-       target="${target}"
-       rel="noopener"
-       data-track="tile"
-       data-title="${esc(it.title || "")}"
-       data-url="${esc(it.url || "")}"
-       data-category="${esc(it.category || "")}"
-       data-group="${esc(it.group || "")}">
-      <div class="icon"></div>
-      <div class="primaryTitle">${esc(it.title || "")}</div>
-    </a>
-  `;
-  const a = wrapper.firstElementChild;
-  setIcon(a.querySelector(".icon"), it.icon);
-  return a.outerHTML;
-}
+// Nyheds-tiles i toppen (til højre for nyhederne) – for alle.
+// Redaktører/admin ser desuden et tal på "Nyheder", når nyheder venter på godkendelse.
+const NEWS_EDITOR_ROLES = ["portal_admin", "portal_hp_nyheder", "portal_hp_nyheder_redaktør", "portal_hp_nyheder_redaktor", "portal_herrup_portal_admin"];
 
-// Nyheds-tiles under primær-boksene. Vises indtil videre kun for disse roller –
-// tilføj "portal_user" her, når alle skal kunne se dem.
-const NEWS_TILE_ROLES = ["portal_admin", "portal_hp_nyheder", "portal_hp_nyheder_redaktør", "portal_hp_nyheder_redaktor", "portal_herrup_portal_admin"];
-
-function renderNewsTileHTML(href, icon, title, badgeId) {
+function renderNewsTileHTML(href, icon, title, badgeId, id) {
   return `
-    <a class="primaryTile compact" href="${href}">
+    <a class="primaryTile compact" href="${href}"${id ? ` id="${id}"` : ""}>
       <span class="icon">${icon}</span>
       <span class="primaryTitle">${esc(title)}</span>
       ${badgeId ? `<span class="primaryBadge" id="${badgeId}" hidden></span>` : ""}
@@ -924,24 +901,39 @@ async function loadPendingNewsBadge() {
   } catch { /* ikke kritisk */ }
 }
 
+// "Sidste Ølkassemøde" peger på det nyeste referat (type "olkassemode").
+// Indtil det er hentet (eller hvis der ingen er), åbner den listen over Ølkassemøder.
+async function linkLatestOlkassemode() {
+  const tile = document.getElementById("olkassemodeTile");
+  if (!tile) return;
+  try {
+    const r = await fetch("/api/news", { cache: "no-store" });
+    if (!r.ok) return;
+    const { items } = await r.json();
+    const latest = (items || [])
+      .filter(it => it.type === "olkassemode")
+      .sort((a, b) => String(b.createdon || "").localeCompare(String(a.createdon || "")))[0];
+    if (latest?.id) {
+      tile.href = `/nyhed.html?id=${encodeURIComponent(latest.id)}`;
+      tile.title = latest.overskrift || "Sidste Ølkassemøde";
+    }
+  } catch { /* behold listen som link */ }
+}
+
+// Toplinjen: kun højre boks bruges – "Sidste Ølkassemøde" og "Nyheder".
+// (Primær-boks 1/2 fra Admin vises ikke længere her.)
 function renderPrimaryBoxes(items, roles = []) {
-  const left = document.getElementById("primaryBoxLeft");
   const right = document.getElementById("primaryBoxRight");
-  if (!left && !right) return;
+  if (!right) return;
 
-  const p1 = items.find(x => x.primaer === 1);
-  const p2 = items.find(x => x.primaer === 2);
-  const showNews = roles.some(r => NEWS_TILE_ROLES.includes(r));
+  const isEditor = roles.some(r => NEWS_EDITOR_ROLES.includes(r));
 
-  if (left) {
-    left.innerHTML = `<div class="primaryStack">${p1 ? renderPrimaryTileHTML(p1) : ""}${
-      showNews ? renderNewsTileHTML("/nyheder.html", "📰", "Nyheder", "newsPendingBadge") : ""}</div>`;
-  }
-  if (right) {
-    right.innerHTML = `<div class="primaryStack">${p2 ? renderPrimaryTileHTML(p2) : ""}${
-      showNews ? renderNewsTileHTML("/nyhed-opret.html", "✍️", "Opret nyhed") : ""}</div>`;
-  }
-  if (showNews) loadPendingNewsBadge();
+  right.innerHTML = `<div class="primaryStack">${
+    renderNewsTileHTML("/nyheder.html?type=olkassemode", "🍺", "Sidste Ølkassemøde", "", "olkassemodeTile")}${
+    renderNewsTileHTML("/nyheder.html", "📰", "Nyheder", isEditor ? "newsPendingBadge" : "")}</div>`;
+
+  linkLatestOlkassemode();
+  if (isEditor) loadPendingNewsBadge();
 
   // Samme klik-tracking som de almindelige tiles (no-op når TRACKING_ENABLED er false).
   wireTileTracking(document.querySelector(".hero"));
@@ -1286,3 +1278,6 @@ function renderSections(items, myFavItems) {
   syncClearBtn();
   render();
 })();
+
+
+

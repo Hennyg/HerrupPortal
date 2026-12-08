@@ -37,8 +37,12 @@
   async function init() {
     userLine();
     window.HerrupTicker?.load();
-    if (await isEditor()) {
-      $("newBtn").hidden = false;
+    // "+ Opret nyhed" for alle: redaktører/admin går til redigering,
+    // alle andre til siden hvor de kan indsende en nyhed til godkendelse.
+    const editor = await isEditor();
+    $("newBtn").href = editor ? "/nyheder-admin.html" : "/nyhed-opret.html";
+    $("newBtn").hidden = false;
+    if (editor) {
       // Vis om der er indsendte nyheder, der venter på godkendelse
       fetch("/api/news-admin?count=pending", { cache: "no-store" })
         .then(r => r.ok ? r.json() : null)
@@ -74,3 +78,6 @@
 
   init();
 })();
+
+
+
