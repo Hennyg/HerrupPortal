@@ -478,12 +478,42 @@
   }
 
   // ── Kopiér (tabulator-adskilt med overskrifter) ──────────────────────────
+  // Kontaktfelter med flere personer deles ud på hver sin linje: én linje pr.
+  // kontaktperson, hvor de øvrige kolonner (fx kundenr.) gentages. Kontakter
+  // uden værdi ("–") springes over.
+  // Er der kun valgt ÉN kolonne (fx Kontakt telefon), kopieres kun værdierne –
+  // uden overskrift og uden dubletter – klar til at sætte ind i fx en SMS-app.
   async function kopier() {
     const d = await build();
     const fields = d.fields.filter(f => !f.blank);
     const idx = d.fields.map((f, i) => f.blank ? -1 : i).filter(i => i >= 0);
-    // Flere kontaktpersoner i én celle skrives som "A / B" (linjeskift ville splitte rækken)
-    const text = [fields.map(f => f.label).join('\t'), ...d.rows.map(r => idx.map(i => String(r[i] ?? '').replace(/\n/g, ' / ')).join('\t'))].join('\n');
+    const kIdx = idx.filter(i => d.fields[i].kontakt);
+
+    const linjer = [];
+    for (const r of d.rows) {
+      const n = Math.max(1, ...kIdx.map(i => String(r[i] ?? '').split('\n').length));
+      for (let j = 0; j < n; j++) {
+        const cells = idx.map(i => {
+          const v = String(r[i] ?? '');
+          if (!d.fields[i].kontakt) return v;
+          const del = v.split('\n')[j] ?? '';
+          return del === '–' ? '' : del;
+        });
+        // Linje fra en kontaktperson uden nogen af de valgte kontaktværdier → spring over
+        if (n > 1 && kIdx.length && kIdx.every(i => cells[idx.indexOf(i)] === '')) continue;
+        linjer.push(cells);
+      }
+    }
+
+    let text, antal;
+    if (fields.length === 1) {
+      const vals = [...new Set(linjer.map(c => c[0].trim()).filter(Boolean))];
+      text = vals.join('\n');
+      antal = `${vals.length} ${vals.length === 1 ? 'linje' : 'linjer'}`;
+    } else {
+      text = [fields.map(f => f.label).join('\t'), ...linjer.map(c => c.join('\t'))].join('\n');
+      antal = `${linjer.length} ${linjer.length === 1 ? 'linje' : 'linjer'}`;
+    }
     try {
       await navigator.clipboard.writeText(text);
     } catch {
@@ -493,7 +523,7 @@
       const ok = document.execCommand('copy'); ta.remove();
       if (!ok) throw new Error('Browseren tillod ikke kopiering');
     }
-    msg(`Kopieret ✓ (${antalTekst(d)})`, 'ok');
+    msg(`Kopieret ✓ (${antal} fra ${antalTekst(d)})`, 'ok');
   }
 
   // ── Excel (ExcelJS hentes første gang) ───────────────────────────────────
