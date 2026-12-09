@@ -267,13 +267,13 @@ const COLS = {
   datoer:   { label:'Datoer',
               // Robotten gemmer Excel-kolonne K "Current inst. dato (ved brugt)" i
               // garantistart og kolonne L "Garanti indtil" i garantiudloeb.
-              text:p => `Inst: ${dateText(p.installationsdato)} Garanti: ${dateText(p.garantiudloeb)} Current inst.: ${dateText(currentInst(p))}`,
+              text:p => `Inst: ${dateText(p.installationsdato)} Current inst.: ${dateText(currentInst(p))} Garanti: ${dateText(p.garantiudloeb)}`,
               // Garanti står med fed, når der er en dato i "Garanti indtil".
               html:p => {
                 const garanti = `Garanti: ${esc(dateText(p.garantiudloeb))}`;
                 return `<span class="small">Inst: ${esc(dateText(p.installationsdato))}`
-                  + `<br>${harGaranti(p) ? `<b>${garanti}</b>` : garanti}`
-                  + `<br><span title="Current inst. dato (ved brugt)">Current inst.: ${esc(dateText(currentInst(p)))}</span></span>`;
+                  + `<br><span title="Current inst. dato (ved brugt)">Current inst.: ${esc(dateText(currentInst(p)))}</span>`
+                  + `<br>${harGaranti(p) ? `<b>${garanti}</b>` : garanti}</span>`;
               } },
   kontrakt: { label:'Kontrakt', text:p => p.kontrakt || '' },
   aktiv:    { label:'Aktiv',

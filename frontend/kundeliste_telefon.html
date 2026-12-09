@@ -415,8 +415,8 @@
               <dt>S/N</dt><dd>${esc(p.serienr || "–")}</dd>
               <dt>Inst. dato</dt><dd>${esc(dateText(p.installationsdato) || "–")}</dd>
               <dt>Kontrakt</dt><dd>${p.kontrakt ? kChip(p.kontrakt) : "–"}</dd>
-              <dt>Garanti</dt><dd>${harGaranti ? `<b>${esc(garanti)}</b>` : esc(garanti || "–")}</dd>
               <dt>Current inst.</dt><dd>${esc(dateText(p.garantistart) || "–")}</dd>
+              <dt>Garanti</dt><dd>${harGaranti ? `<b>${esc(garanti)}</b>` : esc(garanti || "–")}</dd>
             </dl>
           </div>`;
         }).join("");
