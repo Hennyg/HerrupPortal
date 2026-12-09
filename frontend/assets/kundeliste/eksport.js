@@ -52,8 +52,9 @@
     ['serienr', 'S/N', p => p.serienr],
     ['kontrakt', 'Kontrakt (produkt)', p => p.kontrakt],
     ['inst', 'Installationsdato', p => dk(p.installationsdato)],
-    ['garstart', 'Garanti start', p => dk(p.garantistart)],
-    ['garslut', 'Garanti udløb', p => dk(p.garantiudloeb)],
+    // garantistart = Excel-kolonne K "Current inst. dato (ved brugt)"
+    ['garstart', 'Current inst. dato (ved brugt)', p => dk(p.garantistart)],
+    ['garslut', 'Garanti indtil', p => dk(p.garantiudloeb)],
     ['nsdato', 'Næste service dato', p => dk(p.naesteservicedato)],
     ['nstype', 'Næste service type', p => p.naesteservicetype],
     ['tags', 'Tags type', p => p.tagstype],
