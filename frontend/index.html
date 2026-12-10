@@ -87,6 +87,8 @@
     /* ── Toplinjen: nyhederne fylder hele bredden, tiles kun til højre ─────── */
     .hero { grid-template-columns: minmax(0,1fr) minmax(190px,auto); }
     @media (max-width: 720px) { .hero { grid-template-columns: 1fr; } }
+    /* Rullebåndet over nyheden – samme bredde som nyheds-tile'n */
+    .tileTicker.fullWidth { max-width:none; margin:0; }
   </style>
 </head>
 
@@ -245,7 +247,7 @@
 </script>
 
 <script src="/assets/entraCache.js?v=20260925-warm"></script>
-<script src="/assets/newsTicker.js?v=20260925-2"></script>
+<script src="/assets/newsTicker.js?v=20261210-bred"></script>
 <script src="/assets/app.js?v=20261208-hero"></script>
 
 <script>
@@ -308,6 +310,3 @@ console.warn("SW register failed", e);
 </script>
 </body>
 </html>
-
-
-
