@@ -6,7 +6,7 @@
   <title>Kundeinfo</title>
   <link rel="icon" href="/assets/favicon-32x32.png" />
   <link rel="stylesheet" href="/assets/kundeliste/app.css" />
-  <link rel="stylesheet" href="/assets/kundeliste/kundeinfo.css?v=20260929b" />
+  <link rel="stylesheet" href="/assets/kundeliste/kundeinfo.css?v=20261210-so" />
 </head>
 <body>
 <div class="navbar">
@@ -29,41 +29,50 @@
     <div class="infoHead">
       <a id="btnBack" class="btn" href="/kundeliste.html">← Tilbage til kundeliste</a>
       <h1 id="infoTitle">Kundeinfo</h1>
-      <a id="btnOpen" class="btn" href="#">Åbn kundedetalje</a>
+      <div class="infoHeadActions">
+        <button type="button" id="btnFoldAll" class="btn">Fold alle sammen</button>
+        <a id="btnOpen" class="btn" href="#">Åbn kundedetalje</a>
+      </div>
     </div>
 
-    <section class="card infoCard">
+    <section class="card infoCard" data-card="uniconta">
       <h2>Uniconta Debitor data</h2>
       <div id="unicontaStatus" class="muted">Henter debitoroplysninger…</div>
       <div id="unicontaData" class="hidden"></div>
     </section>
 
-    <section class="card infoCard">
+    <section class="card infoCard" data-card="salgsordrer">
+      <h2>Salgsordrer <span id="soCount" class="cardCount"></span></h2>
+      <div id="soStatus" class="muted">Henter salgsordrer fra Uniconta…</div>
+      <div id="soData" class="hidden"></div>
+    </section>
+
+    <section class="card infoCard" data-card="kundeliste">
       <h2>Kundeliste</h2>
       <div id="kundelisteStatus" class="muted">Henter kundedata…</div>
       <div id="kundelisteData" class="hidden"></div>
     </section>
 
-    <section class="card infoCard">
+    <section class="card infoCard" data-card="dyr">
       <h2>Antal dyr</h2>
       <div id="dyrStatus" class="muted">Venter på CHR-nummer fra kundelisten…</div>
       <div id="dyrData" class="hidden"></div>
     </section>
 
-    <section class="card infoCard">
+    <section class="card infoCard" data-card="salmonella">
       <h2>Salmonella / sundhedsstatus</h2>
       <div id="salmonellaStatus" class="muted">Venter på CHR-nummer fra kundelisten…</div>
       <div id="salmonellaData" class="hidden"></div>
     </section>
 
     <div class="infoTwoCol">
-      <section class="card infoCard">
+      <section class="card infoCard" data-card="ejere">
         <h2>Ejere</h2>
         <div id="entraOwnersStatus" class="muted">Henter ejere fra Entra ID…</div>
         <div id="entraOwnersList" class="contactList hidden"></div>
       </section>
 
-      <section class="card infoCard">
+      <section class="card infoCard" data-card="medarbejdere">
         <h2>Medarbejdere</h2>
         <div id="entraEmployeesStatus" class="muted">Henter medarbejdere fra Entra ID…</div>
         <div id="entraEmployeesList" class="contactList hidden"></div>
@@ -153,6 +162,180 @@
       setStatus("unicontaStatus", `Kunne ikke finde Uniconta Debitor data for ${account}: ${e.message}`);
       return false;
     }
+  }
+
+  /* ---------- Salgsordrer (Uniconta) ---------- */
+  // Samme API som uniconta_salgsordre.html. Kræver rollen til Salgsordrer.
+  // Klik på en ordre folder ordrelinjerne ud under den.
+
+  const SO_FIRST = 15;             // antal ordrer der vises, før "Vis alle"
+  let soOrders = [], soShowAll = false;
+  const soLinesCache = new Map();   // ordrenr. -> { order, lines } | Error
+
+  function soDate(s) {
+    const m = String(s || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return !m || m[1] === "0001" ? "" : `${m[3]}-${m[2]}-${m[1]}`;
+  }
+  const soNum = n => n === null || n === undefined ? "" : Number(n).toLocaleString("da-DK", { maximumFractionDigits: 2 });
+  const soAmt = n => n === null || n === undefined ? "–" : Number(n).toLocaleString("da-DK", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  async function loadSalgsordrer() {
+    const account = unicontaAccount(kundenr);
+    if (!account) { setStatus("soStatus", "Kunden har ikke et gyldigt kundenummer."); return; }
+    try {
+      const r = await fetch(`/api/uniconta/salgsordrer?account=${encodeURIComponent(account)}`, { cache: "no-store" });
+      let data = null;
+      try { data = await r.json(); } catch { data = null; }
+      if (r.status === 401 || r.status === 403) { setStatus("soStatus", "Du har ikke adgang til salgsordrer i Uniconta."); return; }
+      if (!r.ok || data?.error) throw new Error(data?.error || `HTTP ${r.status}`);
+      soOrders = Array.isArray(data?.orders) ? data.orders : [];
+      $("soCount").textContent = String(soOrders.length);
+      if (!soOrders.length) {
+        setStatus("soStatus", `Ingen salgsordrer fundet for debitor ${account}` +
+          (data.method === "scan" ? ` (blandt de ${Number(data.scanned || 0).toLocaleString("da-DK")} nyeste ordrer).` : "."));
+        return;
+      }
+      renderSalgsordrer();
+    } catch (e) {
+      setStatus("soStatus", `Kunne ikke hente salgsordrer: ${e.message}`);
+    }
+  }
+
+  function renderSalgsordrer() {
+    const shown = soShowAll ? soOrders : soOrders.slice(0, SO_FIRST);
+    show("soStatus", "soData", `
+      <div class="soWrap">
+        <table class="soTable">
+          <thead><tr>
+            <th>Ordrenr.</th><th>Oprettet</th><th>Levering</th><th>Deres ref.</th>
+            <th>Medarbejder</th><th class="num">Total</th>
+          </tr></thead>
+          <tbody>
+            ${shown.map(o => `
+              <tr class="soRow" data-order="${esc(o.orderNumber)}" tabindex="0" title="Vis ordrelinjer">
+                <td class="nowrap"><strong>${esc(o.orderNumber)}</strong></td>
+                <td class="nowrap">${esc(soDate(o.created))}</td>
+                <td class="nowrap">${esc(soDate(o.deliveryDate))}</td>
+                <td>${esc(o.yourRef)}</td>
+                <td>${esc(o.employee)}</td>
+                <td class="num">${esc(soAmt(o.total))}${o.currency ? " " + esc(o.currency) : ""}</td>
+              </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>
+      ${soOrders.length > SO_FIRST
+        ? `<div class="soMore"><button type="button" class="btn" id="soToggleAll">${soShowAll ? "Vis kun de nyeste" : `Vis alle ${soOrders.length} ordrer`}</button></div>`
+        : ""}`);
+    $("soToggleAll")?.addEventListener("click", () => { soShowAll = !soShowAll; renderSalgsordrer(); });
+  }
+
+  function soDetailHtml(no, d) {
+    if (d instanceof Error) return `<div style="color:#991b1b;">Kunne ikke hente ordren: ${esc(d.message)}</div>`;
+    const o = d.order || {}, lines = d.lines || [];
+    const sum = lines.reduce((s, l) => s + (Number(l.total) || 0), 0);
+    const adr = [o.deliveryName, o.deliveryAddress].filter(Boolean).join(", ");
+    return `
+      ${o.remark ? `<div class="soRemark">${esc(o.remark)}</div>` : ""}
+      ${lines.length ? `
+        <div class="soWrap">
+          <table class="soTable soLines">
+            <thead><tr>
+              <th>Varenr.</th><th>Tekst</th><th class="num">Antal</th><th class="num">Leveret</th>
+              <th>Enhed</th><th class="num">Pris</th><th class="num">Rabat</th><th class="num">Beløb</th>
+            </tr></thead>
+            <tbody>${lines.map(l => `
+              <tr>
+                <td class="nowrap">${esc(l.item)}</td>
+                <td>${esc(l.text)}</td>
+                <td class="num">${esc(soNum(l.qty))}</td>
+                <td class="num">${esc(soNum(l.qtyDelivered))}</td>
+                <td>${esc(l.unit)}</td>
+                <td class="num">${esc(soAmt(l.price))}</td>
+                <td class="num">${l.discountPct ? esc(soNum(l.discountPct)) + " %" : ""}</td>
+                <td class="num">${esc(soAmt(l.total))}</td>
+              </tr>`).join("")}
+            </tbody>
+            <tfoot><tr><td colspan="7">I alt</td><td class="num">${esc(soAmt(sum))}</td></tr></tfoot>
+          </table>
+        </div>` : `<div class="muted">Ordren har ingen linjer.</div>`}
+      <div class="soDetailFoot">
+        ${adr ? `<span class="muted">Levering: ${esc(adr)}</span> · ` : ""}
+        <a href="/uniconta_salgsordre.html?order=${encodeURIComponent(no)}" target="_blank" rel="noopener">Åbn i Salgsordrer ↗</a>
+      </div>`;
+  }
+
+  async function toggleOrder(tr) {
+    const no = tr.dataset.order;
+    const next = tr.nextElementSibling;
+    if (next?.classList.contains("soDetail")) { next.remove(); tr.classList.remove("open"); return; }
+    tr.classList.add("open");
+    const det = document.createElement("tr");
+    det.className = "soDetail";
+    det.innerHTML = `<td colspan="6"><span class="muted">Henter ordrelinjer…</span></td>`;
+    tr.after(det);
+    if (!soLinesCache.has(no)) {
+      try {
+        const r = await fetch(`/api/uniconta/salgsordrer?order=${encodeURIComponent(no)}`, { cache: "no-store" });
+        const data = await r.json().catch(() => null);
+        if (!r.ok || data?.error) throw new Error(data?.error || `HTTP ${r.status}`);
+        soLinesCache.set(no, data);
+      } catch (e) {
+        soLinesCache.set(no, e);
+      }
+    }
+    if (det.isConnected) det.firstElementChild.innerHTML = soDetailHtml(no, soLinesCache.get(no));
+  }
+
+  $("soData").addEventListener("click", e => {
+    const tr = e.target.closest("tr.soRow");
+    if (tr) toggleOrder(tr);
+  });
+  $("soData").addEventListener("keydown", e => {
+    const tr = e.target.closest?.("tr.soRow");
+    if (tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggleOrder(tr); }
+  });
+
+  /* ---------- Fold tiles sammen / ud ---------- */
+  // Klik på en overskrift folder tile'n sammen. Hvilke tiles der er foldet
+  // sammen, huskes i browseren (data-card på hver tile).
+
+  const FOLD_KEY = "kundeinfo-collapsed";
+  function setupFold() {
+    const cards = [...document.querySelectorAll(".infoCard[data-card]")];
+    let saved;
+    try { saved = new Set(JSON.parse(localStorage.getItem(FOLD_KEY) || "[]")); } catch { saved = new Set(); }
+
+    const save = () => {
+      const keys = cards.filter(c => c.classList.contains("collapsed")).map(c => c.dataset.card);
+      try { localStorage.setItem(FOLD_KEY, JSON.stringify(keys)); } catch { /* ignoreres */ }
+    };
+    const updateAllBtn = () => {
+      const anyOpen = cards.some(c => !c.classList.contains("collapsed"));
+      $("btnFoldAll").textContent = anyOpen ? "Fold alle sammen" : "Fold alle ud";
+    };
+    const setCard = (c, collapsed) => {
+      c.classList.toggle("collapsed", collapsed);
+      c.querySelector("h2").setAttribute("aria-expanded", String(!collapsed));
+    };
+
+    cards.forEach(c => {
+      const h = c.querySelector("h2");
+      h.classList.add("cardToggle");
+      h.tabIndex = 0;
+      h.setAttribute("role", "button");
+      h.title = "Klik for at folde sammen / ud";
+      setCard(c, saved.has(c.dataset.card));
+      const toggle = () => { setCard(c, !c.classList.contains("collapsed")); save(); updateAllBtn(); };
+      h.addEventListener("click", toggle);
+      h.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
+    });
+
+    $("btnFoldAll").addEventListener("click", () => {
+      const collapse = cards.some(c => !c.classList.contains("collapsed"));
+      cards.forEach(c => setCard(c, collapse));
+      save(); updateAllBtn();
+    });
+    updateAllBtn();
   }
 
   /* ---------- Kundeliste ---------- */
@@ -384,6 +567,8 @@
   async function init() {
     initUser();
     wireButtons();
+    setupFold();
+    loadSalgsordrer();                 // uafhængig af de andre – kører for sig
     if (kundenr) $("infoTitle").textContent = `Kunde ${kundenr}`;
 
     const kundelistePromise = loadKundeliste();
