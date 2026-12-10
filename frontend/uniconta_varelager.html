@@ -96,7 +96,7 @@
   <div class="vlWrap">
     <div class="vlPageHead">
       <h1 class="adminTitle">Varelager</h1>
-      <div class="muted adminSub">Skriv eller scan et varenummer eller en stregkode</div>
+      <div class="muted adminSub">Skriv eller scan et varenummer eller en stregkode – eller søg på varenavn eller lagerlokation</div>
     </div>
 
     <div id="noAccess" class="panel noAccess" hidden>
@@ -106,7 +106,7 @@
 
     <div id="app">
       <div class="vlField">
-        <input id="q" class="vlInput" type="text" placeholder="Varenummer eller stregkode" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Varenummer eller stregkode">
+        <input id="q" class="vlInput" type="text" placeholder="Varenr., stregkode, varenavn eller lokation" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Varenummer, stregkode, varenavn eller lokation">
         <button type="button" id="btnClear" class="vlClear" aria-label="Ryd feltet" title="Ryd" hidden>×</button>
       </div>
 
@@ -165,14 +165,16 @@
 
   // ── Opslag ───────────────────────────────────────────────────────────────
   // Listen "Varenumre der starter med …"
-  function renderList(q, list) {
+  function renderList(q, list, total) {
+    total = total || list.length;
     $("result").innerHTML = `
       <div class="vlCard">
-        <div style="font-weight:600">${list.length === 1 ? "1 varenummer starter" : `${list.length} varenumre starter`} med "${esc(q)}" – vælg en vare</div>
+        <div style="font-weight:600">${total === 1 ? "1 vare matcher" : `${total} varer matcher`} "${esc(q)}" – vælg en vare</div>
+        ${total > list.length ? `<div class="muted" style="font-size:.88rem;margin-top:2px">Viser de første ${list.length} – skriv mere for at indsnævre.</div>` : ""}
         <div class="vlSugg">${list.map(x => `
           <button type="button" class="vlSuggBtn" data-q="${esc(x.item)}" data-fromlist="1">
             <div><strong>${esc(x.item)}</strong> – ${esc(x.name)}</div>
-            <div class="s">Disponibel: ${fmtNum(x.available)}${x.unit ? " " + esc(x.unit) : ""}</div>
+            <div class="s">Disponibel: ${fmtNum(x.available)}${x.unit ? " " + esc(x.unit) : ""}${(x.warehouse || x.location) ? ` · Lokation: ${esc([x.warehouse, x.location].filter(Boolean).join(" / "))}` : ""}</div>
           </button>`).join("")}
         </div>
       </div>`;
@@ -187,7 +189,7 @@
     $("q").value = listState.q;
     updateClear();
     setStatus("", "");
-    renderList(listState.q, listState.items);
+    renderList(listState.q, listState.items, listState.total);
     window.scrollTo({ top: 0 });
   }
   function goBackToList() {
@@ -226,14 +228,14 @@
       setStatus("", "");
       if (!fromList) listState = null;      // nyt opslag = ny liste
       const back = fromList && listState
-        ? `<button type="button" class="btn vlBack" data-back>← Tilbage til listen (${listState.items.length} varer)</button>`
+        ? `<button type="button" class="btn vlBack" data-back>← Tilbage til listen (${listState.total} varer)</button>`
         : "";
       $("result").innerHTML = back + data.items.map((it, i) => renderItem(it, i, data.matchedOn)).join("");
       addRecent(q);
     } else {
       const s = data.suggestions || [];
-      listState = s.length ? { q, items: s } : null;
-      if (s.length) { setStatus("", ""); renderList(q, s); }
+      listState = s.length ? { q, items: s, total: data.total || s.length } : null;
+      if (s.length) { setStatus("", ""); renderList(q, s, listState.total); }
       else setStatus("warn", `Ingen vare fundet på "${q}".`);
     }
     afterLookup();
