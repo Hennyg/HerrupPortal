@@ -5,7 +5,7 @@
 .infoHead h1 { flex:1; margin:0; font-size:20px; }
 .infoCard { margin-bottom:12px; }
 .infoCard h2 { margin:0 0 12px 0; font-size:18px; }
-.infoTwoCol { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px; }
+.infoTwoCol { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px; align-items:start; }
 
 .debtorColumns { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:20px; }
 .debtorGrid { display:grid; grid-template-columns:130px minmax(0,1fr); gap:9px 12px; align-content:start; }
@@ -31,12 +31,42 @@
 .herdTitle { font-weight:700; font-size:16px; }
 .herdSal { text-align:right; }
 .herdSal .badge { font-size:13px; padding:4px 10px; }
-.herdCounts { display:flex; gap:12px; flex-wrap:wrap; }
-.herdCount { min-width:150px; padding:10px 14px; border:1px solid #e2e2e2; border-radius:10px; background:#fafafa; }
-.herdCountValue { font-size:22px; font-weight:700; }
 .herdTable { width:100%; border-collapse:collapse; font-size:13px; background:#fff; }
 .herdTable th, .herdTable td { text-align:left; padding:6px 8px; border-bottom:1px solid #eee; vertical-align:top; }
 .herdTable th { color:#666; font-weight:600; background:#f9fafb; }
+
+/* Fold sammen / ud: klik på overskriften (tilstanden huskes i browseren) */
+.infoHeadActions { display:flex; gap:8px; flex-wrap:wrap; }
+.infoCard h2.cardToggle { cursor:pointer; user-select:none; display:flex; align-items:center; gap:8px; }
+.infoCard h2.cardToggle::before { content:"▾"; color:#9ca3af; font-size:14px; width:14px; transition:transform .15s; }
+.infoCard h2.cardToggle:hover { color:#850c18; }
+.infoCard h2.cardToggle:focus-visible { outline:2px solid #1f6c7a; outline-offset:2px; border-radius:4px; }
+.infoCard.collapsed h2.cardToggle::before { transform:rotate(-90deg); }
+.infoCard.collapsed h2 { margin-bottom:0; }
+.infoCard.collapsed > :not(h2) { display:none !important; }
+.cardCount { font-size:13px; font-weight:600; color:#555; background:#eef0f2; border-radius:999px; padding:1px 9px; }
+.cardCount:empty { display:none; }
+
+/* Salgsordrer */
+.soWrap { overflow-x:auto; border:1px solid #e2e2e2; border-radius:8px; }
+.soTable { width:100%; border-collapse:collapse; font-size:13px; background:#fff; }
+.soTable th, .soTable td { text-align:left; padding:6px 8px; border-bottom:1px solid #eee; vertical-align:top; }
+.soTable th { color:#666; font-weight:600; background:#f9fafb; white-space:nowrap; }
+.soTable .num { text-align:right; white-space:nowrap; }
+.soTable .nowrap { white-space:nowrap; }
+.soTable tr.soRow { cursor:pointer; }
+.soTable tr.soRow:hover { background:#f8fafc; }
+.soTable tr.soRow.open { background:#f1f5f9; }
+.soTable tr.soRow td:first-child::before { content:"▸ "; color:#9ca3af; }
+.soTable tr.soRow.open td:first-child::before { content:"▾ "; }
+.soDetail > td { background:#fafafa; padding:10px 12px 12px; }
+.soDetail .soLines th { background:#fff; }
+.soDetail .soLines tfoot td { font-weight:700; border-top:2px solid #e2e2e2; }
+.soRemark { border:1px solid #e2e2e2; border-radius:8px; padding:6px 10px; background:#fff; white-space:pre-wrap; margin-bottom:8px; }
+.soDetailFoot { margin-top:8px; font-size:13px; }
+.soDetailFoot a { color:#1f6c7a; font-weight:600; text-decoration:none; }
+.soDetailFoot a:hover { text-decoration:underline; }
+.soMore { margin-top:10px; }
 
 @media (max-width: 900px) {
   .debtorColumns, .infoTwoCol { grid-template-columns:1fr; }
