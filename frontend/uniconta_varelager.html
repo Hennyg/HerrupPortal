@@ -48,6 +48,7 @@
   .vlRaw td{ padding:.35rem .6rem; border-bottom:1px solid #f1f5f9; vertical-align:top; word-break:break-word; }
   .vlRaw td:first-child{ font-weight:600; color:#374151; white-space:nowrap; width:1%; }
 
+  .vlBack{ margin-top:14px; display:inline-flex; align-items:center; gap:6px; font-weight:600; }
   .vlSugg{ display:flex; flex-direction:column; gap:6px; margin-top:8px; }
   .vlSuggBtn{ text-align:left; border:1px solid #e5e7eb; background:#fff; border-radius:10px; padding:.55rem .75rem; cursor:pointer; font:inherit; }
   .vlSuggBtn:hover{ background:#f8fafc; border-color:var(--nav-accent); }
@@ -130,6 +131,7 @@
   let seq = 0;
   let lastQuery = "";
   let recent = [];
+  let listState = null;   // { q, items } – listen over varenumre, man kan gå tilbage til
 
   function esc(s) {
     return String(s ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
@@ -162,7 +164,38 @@
   }
 
   // ── Opslag ───────────────────────────────────────────────────────────────
-  async function lookup(q) {
+  // Listen "Varenumre der starter med …"
+  function renderList(q, list) {
+    $("result").innerHTML = `
+      <div class="vlCard">
+        <div style="font-weight:600">Varenumre der starter med "${esc(q)}"</div>
+        <div class="vlSugg">${list.map(x => `
+          <button type="button" class="vlSuggBtn" data-q="${esc(x.item)}" data-fromlist="1">
+            <div><strong>${esc(x.item)}</strong> – ${esc(x.name)}</div>
+            <div class="s">Disponibel: ${fmtNum(x.available)}${x.unit ? " " + esc(x.unit) : ""}</div>
+          </button>`).join("")}
+        </div>
+      </div>`;
+  }
+
+  // Tilbage fra en vare til listen (uden nyt opslag)
+  function showList() {
+    if (!listState) return;
+    clearTimeout(timer);
+    seq++;
+    lastQuery = listState.q;
+    $("q").value = listState.q;
+    updateClear();
+    setStatus("warn", `Ingen vare fundet på "${listState.q}".`);
+    renderList(listState.q, listState.items);
+    window.scrollTo({ top: 0 });
+  }
+  function goBackToList() {
+    if (history.state?.vlDetail) history.back();   // popstate viser listen
+    else showList();
+  }
+
+  async function lookup(q, { fromList = false } = {}) {
     q = String(q || "").trim();
     if (!q) return;
     clearTimeout(timer);
@@ -191,23 +224,17 @@
 
     if (data.items?.length) {
       setStatus("", "");
-      $("result").innerHTML = data.items.map((it, i) => renderItem(it, i, data.matchedOn)).join("");
+      if (!fromList) listState = null;      // nyt opslag = ny liste
+      const back = fromList && listState
+        ? `<button type="button" class="btn vlBack" data-back>← Tilbage til listen (${listState.items.length} varer)</button>`
+        : "";
+      $("result").innerHTML = back + data.items.map((it, i) => renderItem(it, i, data.matchedOn)).join("");
       addRecent(q);
     } else {
       setStatus("warn", `Ingen vare fundet på "${q}".`);
       const s = data.suggestions || [];
-      if (s.length) {
-        $("result").innerHTML = `
-          <div class="vlCard">
-            <div style="font-weight:600">Varenumre der starter med "${esc(q)}"</div>
-            <div class="vlSugg">${s.map(x => `
-              <button type="button" class="vlSuggBtn" data-q="${esc(x.item)}">
-                <div><strong>${esc(x.item)}</strong> – ${esc(x.name)}</div>
-                <div class="s">Disponibel: ${fmtNum(x.available)}${x.unit ? " " + esc(x.unit) : ""}</div>
-              </button>`).join("")}
-            </div>
-          </div>`;
-      }
+      listState = s.length ? { q, items: s } : null;
+      if (s.length) renderList(q, s);
     }
     afterLookup();
   }
@@ -263,10 +290,10 @@
     $("recent").innerHTML = recent.map(x => `<button type="button" class="vlChip" data-q="${esc(x)}">${esc(x)}</button>`).join("");
   }
 
-  function useQuery(q) {
+  function useQuery(q, opts) {
     $("q").value = q;
     updateClear();
-    lookup(q);
+    lookup(q, opts);
   }
 
   // ── Init ─────────────────────────────────────────────────────────────────
@@ -289,9 +316,22 @@
     $("btnClear").addEventListener("mousedown", e => e.preventDefault()); // behold fokus i feltet
     $("btnClear").addEventListener("click", () => clearAll());
 
+    // Tilbage-knappen i browseren/telefonen: fra en vare tilbage til listen
+    window.addEventListener("popstate", () => { if (!history.state?.vlDetail) showList(); });
+
     document.addEventListener("click", e => {
+      if (e.target.closest("[data-back]")) return goBackToList();
       const s = e.target.closest("[data-q]");
-      if (s) return useQuery(s.dataset.q);
+      if (s) {
+        // Fra listen: læg et trin i historikken, så telefonens/browserens
+        // tilbage-knap også fører tilbage til listen
+        if (s.dataset.fromlist) {
+          if (history.state?.vlDetail) history.replaceState({ vlDetail: true }, "");
+          else history.pushState({ vlDetail: true }, "");
+          return useQuery(s.dataset.q, { fromList: true });
+        }
+        return useQuery(s.dataset.q);
+      }
       const r = e.target.closest("[data-raw]");
       if (r) {
         const box = $("raw" + r.dataset.raw);
