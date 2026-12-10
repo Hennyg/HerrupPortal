@@ -6,7 +6,7 @@
   <title>Kundeinfo</title>
   <link rel="icon" href="/assets/favicon-32x32.png" />
   <link rel="stylesheet" href="/assets/kundeliste/app.css" />
-  <link rel="stylesheet" href="/assets/kundeliste/kundeinfo.css?v=20261210-so" />
+  <link rel="stylesheet" href="/assets/kundeliste/kundeinfo.css?v=20261210-so2" />
 </head>
 <body>
 <div class="navbar">
@@ -244,7 +244,7 @@
               <th>Enhed</th><th class="num">Pris</th><th class="num">Rabat</th><th class="num">Beløb</th>
             </tr></thead>
             <tbody>${lines.map(l => `
-              <tr>
+              <tr${l.item ? ` class="soLineRow" data-item="${esc(l.item)}" tabindex="0" title="Vis varedetaljer"` : ""}>
                 <td class="nowrap">${esc(l.item)}</td>
                 <td>${esc(l.text)}</td>
                 <td class="num">${esc(soNum(l.qty))}</td>
@@ -262,6 +262,74 @@
         ${adr ? `<span class="muted">Levering: ${esc(adr)}</span> · ` : ""}
         <a href="/uniconta_salgsordre.html?order=${encodeURIComponent(no)}" target="_blank" rel="noopener">Åbn i Salgsordrer ↗</a>
       </div>`;
+  }
+
+  // ── Varedetaljer for en ordrelinje (samme opslag som uniconta_varelager.html)
+  const itemCache = new Map();      // varenr. -> data | Error
+  const soKr = n => n === null || n === undefined ? "–" : "kr. " + Number(n).toLocaleString("da-DK", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const soQty = n => n === null || n === undefined ? "–" : Number(n).toLocaleString("da-DK", { maximumFractionDigits: 2 });
+
+  function itemHtml(no, d) {
+    if (d instanceof Error) {
+      return d.status === 401 || d.status === 403
+        ? `<div class="muted">Du har ikke adgang til Varelager i Uniconta.</div>`
+        : `<div style="color:#991b1b;">Kunne ikke hente varen: ${esc(d.message)}</div>`;
+    }
+    const it = (d.items || [])[0];
+    if (!it) return `<div class="muted">Varen ${esc(no)} blev ikke fundet i varelageret.</div>`;
+    const facts = [
+      ["Lager", soQty(it.qty)],
+      ["Reserveret", soQty(it.reserved)],
+      ["I bestilling", soQty(it.ordered)],
+      ["Enhed", it.unit || "–"],
+      ["Varegruppe", it.group || "–"],
+      ["Stregkode (EAN)", it.ean || "–"],
+      ["Lager / lokation", [it.warehouse, it.location].filter(Boolean).join(" / ") || "–"],
+      ["Salgspris", soKr(it.salesPrice)],
+      ["Kostpris", soKr(it.costPrice)]
+    ];
+    const avail = it.available;
+    return `
+      <div class="itemCard">
+        <div class="itemHead">
+          <div>
+            <div class="itemName">${esc(it.name || "(uden navn)")}${it.blocked ? ' <span class="badge err">Spærret</span>' : ""}</div>
+            <div class="muted small">Varenr. ${esc(it.item)}</div>
+          </div>
+          <div class="itemAvail">
+            <div class="n${avail !== null && avail <= 0 ? " zero" : ""}">${esc(soQty(avail))}</div>
+            <div class="muted small">Disponibel</div>
+          </div>
+        </div>
+        <div class="itemFacts">
+          ${facts.map(([l, v]) => `<div><div class="l">${esc(l)}</div><div class="v">${esc(v)}</div></div>`).join("")}
+        </div>
+        <div class="soDetailFoot">
+          <a href="/uniconta_varelager.html?q=${encodeURIComponent(it.item)}" target="_blank" rel="noopener">Åbn i Varelager ↗</a>
+        </div>
+      </div>`;
+  }
+
+  async function toggleLine(tr) {
+    const no = tr.dataset.item;
+    const next = tr.nextElementSibling;
+    if (next?.classList.contains("soItemDetail")) { next.remove(); tr.classList.remove("open"); return; }
+    tr.classList.add("open");
+    const det = document.createElement("tr");
+    det.className = "soItemDetail";
+    det.innerHTML = `<td colspan="${tr.children.length}"><span class="muted">Henter vare ${esc(no)}…</span></td>`;
+    tr.after(det);
+    if (!itemCache.has(no)) {
+      try {
+        const r = await fetch(`/api/uniconta/varelager?q=${encodeURIComponent(no)}`, { cache: "no-store" });
+        const data = await r.json().catch(() => null);
+        if (!r.ok || data?.error) { const e = new Error(data?.error || `HTTP ${r.status}`); e.status = r.status; throw e; }
+        itemCache.set(no, data);
+      } catch (e) {
+        itemCache.set(no, e);
+      }
+    }
+    if (det.isConnected) det.firstElementChild.innerHTML = itemHtml(no, itemCache.get(no));
   }
 
   async function toggleOrder(tr) {
@@ -287,12 +355,18 @@
   }
 
   $("soData").addEventListener("click", e => {
+    if (e.target.closest("a")) return;
+    const line = e.target.closest("tr.soLineRow");
+    if (line) return toggleLine(line);
     const tr = e.target.closest("tr.soRow");
     if (tr) toggleOrder(tr);
   });
   $("soData").addEventListener("keydown", e => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const line = e.target.closest?.("tr.soLineRow");
     const tr = e.target.closest?.("tr.soRow");
-    if (tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggleOrder(tr); }
+    if (line) { e.preventDefault(); toggleLine(line); }
+    else if (tr) { e.preventDefault(); toggleOrder(tr); }
   });
 
   /* ---------- Fold tiles sammen / ud ---------- */
