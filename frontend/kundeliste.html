@@ -340,15 +340,89 @@
     }
 
     let kolCfgLoaded = null;       // kolonnegrupper hentes kun første gang
-    async function load() {
+    async function load({ fraCache = false } = {}) {
+      // Tilbage fra Info/Åbn/Produkt: vis listen med det samme fra sessionens
+      // cache og hent den friske liste i baggrunden
+      if (fraCache && visFraCache()) return opdaterIBaggrunden();
+
       setStatus('loading','<div class="spinner"></div> Henter kunder...');
       await Promise.all([loadKunder(), loadLastImport(), loadFarver(), kolCfgLoaded || (kolCfgLoaded = loadKolonner())]);
       await Promise.all([ensureSa(), ensureRb(), ensureOp()]);
       setStatus('', '');
       buildHead();                   // filter-rullelister bygges ud fra de hentede kunder
       render();
+      gemCache();
       loadUniconta();                // i baggrunden – bruges kun ved søgning
     }
+
+    // ── Cache i sessionStorage (kun denne fane, højst 15 min gammel) ────────
+    // Gemmer kunderne, kolonnegrupperne, kontraktfarverne og "sidste import",
+    // så kundelisten vises med det samme, når man kommer tilbage til den.
+    const CACHE_KEY = 'kundeliste-cache-v1';
+    const SCROLL_KEY = 'kundeliste-scroll-v1';
+    const CACHE_MAX_MS = 15 * 60 * 1000;
+    function gemCache() {
+      const aktiv = document.getElementById('aktiv').value;
+      if (aktiv.startsWith('uniconta')) return;          // Uniconta-visningerne caches ikke
+      try {
+        sessionStorage.setItem(CACHE_KEY, JSON.stringify({
+          at: Date.now(), aktiv, rows, salOk, kolCfg, kontraktFarver,
+          lastImport: document.getElementById('lastImportText').innerHTML
+        }));
+      } catch { try { sessionStorage.removeItem(CACHE_KEY); } catch {} }   // fx for stor
+    }
+    function visFraCache() {
+      let c = null;
+      try { c = JSON.parse(sessionStorage.getItem(CACHE_KEY) || 'null'); } catch { c = null; }
+      if (!c || Date.now() - c.at > CACHE_MAX_MS || c.aktiv !== document.getElementById('aktiv').value || !Array.isArray(c.rows)) return false;
+      rows = c.rows;
+      salOk = c.salOk !== false;
+      kontraktFarver = c.kontraktFarver || {};
+      document.getElementById('salStatus').textContent = salOk ? '' : '(kunne ikke hentes lige nu)';
+      if (c.lastImport) document.getElementById('lastImportText').innerHTML = c.lastImport;
+      if (c.kolCfg) {
+        kolCfgLoaded = Promise.resolve();
+        anvendKolCfg(c.kolCfg);      // bygger kolonner + tegner listen (og henter sa/rb/op ved behov)
+      }
+      setStatus('', '');
+      buildHead();
+      render();
+      genskabScroll();
+      return true;
+    }
+    async function opdaterIBaggrunden() {
+      const el = document.getElementById('countText');
+      try {
+        await Promise.all([loadKunder(), loadLastImport(), loadFarver()]);
+        await Promise.all([ensureSa(), ensureRb(), ensureOp()]);
+        const wrap = document.querySelector('.tableWrap');
+        const top = wrap ? wrap.scrollTop : 0;
+        buildHead();
+        render();
+        if (wrap) wrap.scrollTop = top;
+        gemCache();
+      } catch (e) {
+        if (el) el.title = 'Kunne ikke opdatere listen: ' + e.message;
+      }
+      loadUniconta();
+    }
+    // Scroll-position i listen huskes, når man forlader siden
+    function genskabScroll() {
+      let s = null;
+      try { s = JSON.parse(sessionStorage.getItem(SCROLL_KEY) || 'null'); } catch {}
+      if (!s || s.search !== location.search) return;
+      const wrap = document.querySelector('.tableWrap');
+      requestAnimationFrame(() => {
+        if (wrap) wrap.scrollTop = s.top || 0;
+        window.scrollTo(0, s.win || 0);
+      });
+    }
+    window.addEventListener('pagehide', () => {
+      const wrap = document.querySelector('.tableWrap');
+      try {
+        sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ search: location.search, top: wrap ? wrap.scrollTop : 0, win: window.scrollY }));
+      } catch {}
+    });
 
     // ── Uniconta-debitorer ─────────────────────────────────────────────────
     // Hentes i baggrunden efter kundelisten (serveren cacher dem i 15 min).
@@ -799,10 +873,15 @@
     const KOL_KEY = 'kundeliste_kolonnegruppe';
 
     async function loadKolonner() {
+      let cfg;
       try {
         const r = await fetch('/api/kundeliste-kolonner', { cache: 'no-store' });
-        kolCfg = await r.json();
-      } catch { kolCfg = { afdeling: '', gruppeId: null, grupper: [] }; }
+        cfg = await r.json();
+      } catch { cfg = { afdeling: '', gruppeId: null, grupper: [] }; }
+      anvendKolCfg(cfg);
+    }
+    function anvendKolCfg(cfg) {
+      kolCfg = cfg || { afdeling: '', gruppeId: null, grupper: [] };
       kolCfg.grupper = kolCfg.grupper || [];
       window.KL_HJAELP = kolCfg.hjaelp || {};
       klApplyElementHelp();
@@ -1181,7 +1260,7 @@
       }
     };
 
-    load().catch(e => setStatus('error', e.message));
+    load({ fraCache: true }).catch(e => setStatus('error', e.message));
   </script>
   <script src="/assets/kundeliste/udstyr.js"></script>
   <script src="/assets/kundeliste/eksport.js"></script>
