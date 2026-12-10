@@ -168,7 +168,7 @@
   function renderList(q, list) {
     $("result").innerHTML = `
       <div class="vlCard">
-        <div style="font-weight:600">Varenumre der starter med "${esc(q)}"</div>
+        <div style="font-weight:600">${list.length === 1 ? "1 varenummer starter" : `${list.length} varenumre starter`} med "${esc(q)}" – vælg en vare</div>
         <div class="vlSugg">${list.map(x => `
           <button type="button" class="vlSuggBtn" data-q="${esc(x.item)}" data-fromlist="1">
             <div><strong>${esc(x.item)}</strong> – ${esc(x.name)}</div>
@@ -186,7 +186,7 @@
     lastQuery = listState.q;
     $("q").value = listState.q;
     updateClear();
-    setStatus("warn", `Ingen vare fundet på "${listState.q}".`);
+    setStatus("", "");
     renderList(listState.q, listState.items);
     window.scrollTo({ top: 0 });
   }
@@ -231,10 +231,10 @@
       $("result").innerHTML = back + data.items.map((it, i) => renderItem(it, i, data.matchedOn)).join("");
       addRecent(q);
     } else {
-      setStatus("warn", `Ingen vare fundet på "${q}".`);
       const s = data.suggestions || [];
       listState = s.length ? { q, items: s } : null;
-      if (s.length) renderList(q, s);
+      if (s.length) { setStatus("", ""); renderList(q, s); }
+      else setStatus("warn", `Ingen vare fundet på "${q}".`);
     }
     afterLookup();
   }
