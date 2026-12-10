@@ -343,7 +343,7 @@
     async function load() {
       setStatus('loading','<div class="spinner"></div> Henter kunder...');
       await Promise.all([loadKunder(), loadLastImport(), loadFarver(), kolCfgLoaded || (kolCfgLoaded = loadKolonner())]);
-      await Promise.all([ensureSa(), ensureRb()]);
+      await Promise.all([ensureSa(), ensureRb(), ensureOp()]);
       setStatus('', '');
       buildHead();                   // filter-rullelister bygges ud fra de hentede kunder
       render();
@@ -508,6 +508,59 @@
       rb_aendring:  { sort: k => rbFor(k)?.rabatchange || '', text: k => rbFor(k)?.rabatchange || '', cell: k => `<td class="small">${esc(rbFor(k)?.rabatchange || '')}</td>` },
       rb_kommentar: { sort: k => rbFor(k)?.kommentar || '', text: k => rbFor(k)?.kommentar || '', cell: k => `<td class="small">${esc(rbFor(k)?.kommentar || '')}</td>` }
     };
+    // Option-kolonner (op_*) bygges ud fra KL_KOLONNER (feltet "option")
+    KL_KOLONNER.filter(c => c.option).forEach(c => { COLDEF[c.key] = opCol(c.option); });
+
+    // ── Options-data (fra produkternes cr1eb_lch_udstyr) ───────────────────
+    // Hentes kun, når en op_-kolonne vises. Pr. kunde og option samles alle
+    // produkters værdier: "1" hvis blot ét produkt har 1, ellers "x" hvis et
+    // produkt har x, ellers en anden udfyldt værdi, ellers "0".
+    let opByKunde = null, opLoading = null;
+    const usesOp = () => activeCols.some(c => c.startsWith('op_'));
+    const opNorm = v => String(v ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+    function opValue(k, option) {
+      if (!opByKunde || k.uniconta) return '';
+      const vals = opByKunde.get(String(k.kundenr).trim())?.get(opNorm(option));
+      if (!vals || !vals.size) return '0';
+      if (vals.has('1')) return '1';
+      if (vals.has('x')) return 'x';
+      const andre = [...vals].filter(v => v !== '0');
+      return andre.length ? andre[0] : '0';
+    }
+    function opCol(option) {
+      return {
+        sort: k => opValue(k, option), text: k => opValue(k, option),
+        cell: k => { const v = opValue(k, option);
+          return `<td class="num${v === '1' ? '' : ' muted'}">${esc(v)}</td>`; }
+      };
+    }
+    async function ensureOp() {
+      if (opByKunde || !usesOp()) return;
+      if (!opLoading) {
+        opLoading = fetch('/api/kunde-produkter', { cache: 'no-store' })
+          .then(r => r.json())
+          .then(j => {
+            const m = new Map();               // kundenr -> Map(option -> Set(værdier))
+            for (const p of j.produkter || []) {
+              const nr = String(p.kundenr || '').trim();
+              if (!nr || !p.udstyr) continue;
+              if (!m.has(nr)) m.set(nr, new Map());
+              const km = m.get(nr);
+              for (const [key, val] of Object.entries(p.udstyr)) {
+                const v = opNorm(val);
+                if (!v) continue;
+                const nk = opNorm(key);
+                if (!km.has(nk)) km.set(nk, new Set());
+                km.get(nk).add(v);
+              }
+            }
+            opByKunde = m;
+          })
+          .catch(() => { opByKunde = new Map(); })
+          .finally(() => { opLoading = null; });
+      }
+      await opLoading;
+    }
 
     // ── Kemi rabat-data ────────────────────────────────────────────────────
     // Hentes kun, når en rb_-kolonne vises.
@@ -612,6 +665,7 @@
       if (!rows.length || NO_SELECT.has(key)) return null;   // (ingen kunder endnu = første buildHead)
       if (key.startsWith('sa_') && !saByKunde) return null;
       if (key.startsWith('rb_') && !rbByKunde) return null;
+      if (key.startsWith('op_') && !opByKunde) return null;
       const set = new Map();
       let tomme = false;
       for (const k of rows) {
@@ -778,6 +832,7 @@
       render();
       if (usesSa() && !saByKunde) ensureSa().then(() => { buildHead(); render(); });
       if (usesRb() && !rbByKunde) ensureRb().then(() => { buildHead(); render(); });
+      if (usesOp() && !opByKunde) ensureOp().then(() => { buildHead(); render(); });
     }
 
     document.getElementById('kolGruppe').onchange = e => {
