@@ -9,6 +9,11 @@
 // Serviceaftale-kolonnerne (sa_*) kommer fra tabellen lch_serviceaftaler
 // (+ aftaleteksten). En kunde kan have flere aftaler – så står der én linje
 // pr. aftale, i samme rækkefølge i alle sa_-kolonner (nyeste start først).
+//
+// Option-kolonnerne (op_*) kommer fra options på kundens produkter
+// (cr1eb_lch_udstyr). "option" er nøglen i udstyr (Excel-overskriften).
+// Kundens værdi samles fra alle aktive produkter: har blot ét produkt "1",
+// står der 1 – ellers "x", hvis et produkt har x – ellers 0.
 window.KL_KOLONNER = [
   { key: 'kundenr',        label: 'Kundenr.',             gruppe: 'Kunde' },
   { key: 'navn',           label: 'Navn',                 gruppe: 'Kunde' },
@@ -40,7 +45,9 @@ window.KL_KOLONNER = [
   { key: 'rb_yver',        label: 'Yverpleje',            gruppe: 'Kemi rabat' },
   { key: 'rb_tank',        label: 'Tank rengøring',       gruppe: 'Kemi rabat' },
   { key: 'rb_aendring',    label: 'Rabat ændring',        gruppe: 'Kemi rabat' },
-  { key: 'rb_kommentar',   label: 'Rabat kommentar',      gruppe: 'Kemi rabat' }
+  { key: 'rb_kommentar',   label: 'Rabat kommentar',      gruppe: 'Kemi rabat' },
+
+  { key: 'op_milkline',    label: 'Milk Line',            gruppe: 'Options', option: 'Milk Line 2' }
 ];
 
 // Bruges, når der ingen kolonnegruppe er (eller ingen passer)
