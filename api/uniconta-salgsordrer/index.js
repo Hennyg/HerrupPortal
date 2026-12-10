@@ -1,6 +1,7 @@
 // /api/uniconta-salgsordrer/index.js
 // GET /api/uniconta/salgsordrer            → de nyeste salgsordrer (?top=, maks 5000)
 // GET /api/uniconta/salgsordrer?order=123  → én ordre med ordrelinjer
+// GET /api/uniconta/salgsordrer?account=X  → alle salgsordrer for én debitor (kundeinfo.html)
 const A = require("../_unicontaAccess");
 const { unicontaFetch } = require("../_uniconta");
 
@@ -108,12 +109,47 @@ async function getOrderLines(order, context) {
   return { rows: found, method: "scan" };
 }
 
+// Alle ordrer for én debitor. Prøver $filter på Account – Uniconta ignorerer
+// det i nogle tilfælde, så resultatet kontrolleres altid. Virker filteret
+// ikke, gennemløbes de nyeste ordrer (UNICONTA_ORDER_SCAN_MAX, standard 5000)
+// og frasorteres her.
+const orderAccount = row => str(row, ["Account", "DebtorAccount"]).trim().toLowerCase();
+async function getOrdersForAccount(account, context) {
+  const want = account.toLowerCase();
+  const res = await tryQuery(`${ORDER_ENTITY}?$filter=${encodeURIComponent(`Account eq '${account}'`)}&$top=1000`, context);
+  if (res && res.rows.every(r => orderAccount(r) === want)) return { rows: res.rows, method: "filter" };
+
+  const pageSize = 1000;
+  const maxRows = parseInt(process.env.UNICONTA_ORDER_SCAN_MAX || "5000", 10);
+  const found = [];
+  let scanned = 0;
+  let next = `${ORDER_ENTITY}?$orderby=OrderNumber desc&$top=${pageSize}`;
+  while (next && scanned < maxRows) {
+    const page = await query(next);
+    scanned += page.rows.length;
+    for (const r of page.rows) if (orderAccount(r) === want) found.push(r);
+    if (page.next) next = page.next;
+    else if (page.rows.length === pageSize) next = `${ORDER_ENTITY}?$orderby=OrderNumber desc&$top=${pageSize}&$skip=${scanned}`;
+    else next = null;
+  }
+  return { rows: found, method: "scan", scanned };
+}
+
 module.exports = async function (context, req) {
   const user = await A.requireUniconta(context, req, "salgsordre");
   if (!user) return;
 
   try {
     const order = String(req.query.order || "").trim();
+    const account = String(req.query.account || "").trim();
+
+    if (account && !order) {
+      if (!/^[A-Za-z0-9._-]{1,30}$/.test(account)) return A.json(context, 400, { error: "Ugyldigt debitornummer" });
+      const { rows, method, scanned } = await getOrdersForAccount(account, context);
+      const orders = rows.map(normalizeOrder).map(({ raw, ...o }) => o)
+        .sort((a, b) => (Number(b.orderNumber) || 0) - (Number(a.orderNumber) || 0));
+      return A.json(context, 200, { account, orders, count: orders.length, method, scanned: scanned || null });
+    }
 
     if (order) {
       if (!/^\d{1,12}$/.test(order)) return A.json(context, 400, { error: "Ugyldigt ordrenummer" });
