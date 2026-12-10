@@ -6,7 +6,7 @@
   <title>Kundeinfo</title>
   <link rel="icon" href="/assets/favicon-32x32.png" />
   <link rel="stylesheet" href="/assets/kundeliste/app.css" />
-  <link rel="stylesheet" href="/assets/kundeliste/kundeinfo.css?v=20261210-so2" />
+  <link rel="stylesheet" href="/assets/kundeliste/kundeinfo.css?v=20261210-so3" />
 </head>
 <body>
 <div class="navbar">
@@ -80,6 +80,17 @@
     </div>
   </section>
 </main>
+
+<!-- Lille popup med varedetaljer (klik på en ordrelinje under Salgsordrer) -->
+<div id="itemPop" class="itemPopOverlay" hidden>
+  <div class="itemPop" role="dialog" aria-modal="true" aria-labelledby="itemPopTitle">
+    <div class="itemPopHead">
+      <div id="itemPopTitle" class="itemPopTitle">Vare</div>
+      <button type="button" id="itemPopClose" class="itemPopClose" aria-label="Luk">✕</button>
+    </div>
+    <div id="itemPopBody"></div>
+  </div>
+</div>
 
 <script src="/assets/kundeliste/common.js"></script>
 <script>
@@ -290,7 +301,7 @@
     ];
     const avail = it.available;
     return `
-      <div class="itemCard">
+      <div>
         <div class="itemHead">
           <div>
             <div class="itemName">${esc(it.name || "(uden navn)")}${it.blocked ? ' <span class="badge err">Spærret</span>' : ""}</div>
@@ -310,15 +321,23 @@
       </div>`;
   }
 
+  let popRow = null;                 // linjen, popup'en hører til
+  function closeItemPop() {
+    $("itemPop").hidden = true;
+    popRow?.classList.remove("open");
+    popRow?.focus();
+    popRow = null;
+  }
   async function toggleLine(tr) {
     const no = tr.dataset.item;
-    const next = tr.nextElementSibling;
-    if (next?.classList.contains("soItemDetail")) { next.remove(); tr.classList.remove("open"); return; }
+    if (popRow === tr && !$("itemPop").hidden) return closeItemPop();
+    popRow?.classList.remove("open");
+    popRow = tr;
     tr.classList.add("open");
-    const det = document.createElement("tr");
-    det.className = "soItemDetail";
-    det.innerHTML = `<td colspan="${tr.children.length}"><span class="muted">Henter vare ${esc(no)}…</span></td>`;
-    tr.after(det);
+    $("itemPopTitle").textContent = `Vare ${no}`;
+    $("itemPopBody").innerHTML = `<div class="muted">Henter vare ${esc(no)}…</div>`;
+    $("itemPop").hidden = false;
+    $("itemPopClose").focus();
     if (!itemCache.has(no)) {
       try {
         const r = await fetch(`/api/uniconta/varelager?q=${encodeURIComponent(no)}`, { cache: "no-store" });
@@ -329,8 +348,11 @@
         itemCache.set(no, e);
       }
     }
-    if (det.isConnected) det.firstElementChild.innerHTML = itemHtml(no, itemCache.get(no));
+    if (popRow === tr && !$("itemPop").hidden) $("itemPopBody").innerHTML = itemHtml(no, itemCache.get(no));
   }
+  $("itemPopClose").addEventListener("click", closeItemPop);
+  $("itemPop").addEventListener("click", e => { if (e.target === $("itemPop")) closeItemPop(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("itemPop").hidden) closeItemPop(); });
 
   async function toggleOrder(tr) {
     const no = tr.dataset.order;
