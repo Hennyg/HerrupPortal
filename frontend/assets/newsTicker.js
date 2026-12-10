@@ -205,14 +205,18 @@
   function renderTile(list) {
     const title = document.getElementById("newsTitle");
     if (!title) return;
-    const host = title.parentElement;
+    // På forsiden ligger bjælken lige over nyheds-tile'n (#newsTile) i samme
+    // bredde. Findes den ikke, lægges bjælken øverst i tile'n som før.
+    const tile = document.getElementById("newsTile");
+    const host = tile ? tile.parentElement : title.parentElement;
+    const before = tile || title.parentElement.firstChild;
     let slot = document.getElementById("tileTicker");
     if (!list.length) { slot?.remove(); return; }
     if (!slot) {
       slot = document.createElement("div");
       slot.id = "tileTicker";
-      slot.className = "tileTicker";
-      host.insertBefore(slot, host.firstChild);
+      slot.className = "tileTicker" + (tile ? " fullWidth" : "");
+      host.insertBefore(slot, before);
     }
     slot.innerHTML = tickerHTML(list);
     setSpeed(slot);
