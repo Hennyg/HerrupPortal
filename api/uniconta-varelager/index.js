@@ -1,7 +1,10 @@
 // /api/uniconta-varelager/index.js
-// GET /api/uniconta/varelager?q=<varenr eller stregkode>
-// Slår først op på varenummer (Item), dernæst på stregkode (EAN). Findes der
-// ikke et præcist match, returneres op til 20 varer hvis varenummer starter med q.
+// GET /api/uniconta/varelager?q=<varenr, stregkode, varenavn eller lokation>
+// Slår først op på præcist varenummer (Item), dernæst på stregkode (EAN).
+// Findes der ikke et præcist match, søges der i alle varer (varenr., navn,
+// lager, lokation, varegruppe, EAN). Flere ord = alle ord skal findes.
+// Varerne hentes fra Uniconta og caches i hukommelsen i 10 min, så søgningen
+// ikke afhænger af, hvilke OData-funktioner Uniconta understøtter.
 const A = require("../_unicontaAccess");
 const { unicontaFetch } = require("../_uniconta");
 
@@ -58,12 +61,65 @@ async function tryQuery(path, context) {
   catch (e) { context.log.warn("uniconta-varelager opslag fejlede:", path, e.message); return []; }
 }
 
+// ── Fritekstsøgning ───────────────────────────────────────────────────────
+const CACHE_MS = 10 * 60 * 1000;
+const MAX_ITEMS = parseInt(process.env.UNICONTA_INVITEM_CACHE_MAX || "50000", 10);
+const MAX_RESULTS = 50;
+let cache = { at: 0, items: null, loading: null };
+
+const norm = v => String(v ?? "").toLowerCase().replace(/\s+/g, " ").trim();
+
+async function loadAllItems() {
+  const pageSize = 1000;
+  const rows = [];
+  let next = `${ENTITY}?$orderby=Item asc&$top=${pageSize}`;
+  while (next && rows.length < MAX_ITEMS) {
+    const r = await unicontaFetch(next);
+    const data = await r.json();
+    const page = Array.isArray(data) ? data : (data.value || []);
+    rows.push(...page);
+    const link = data["@odata.nextLink"] || data["odata.nextLink"];
+    if (link) next = link;
+    else if (page.length === pageSize) next = `${ENTITY}?$orderby=Item asc&$top=${pageSize}&$skip=${rows.length}`;
+    else next = null;
+  }
+  return rows.map(normalize).map(({ raw, ...x }) => ({
+    ...x,
+    _text: norm([x.item, x.name, x.warehouse, x.location, x.group, x.ean].join(" ")),
+    _item: norm(x.item),
+    _name: norm(x.name),
+    _loc: norm([x.warehouse, x.location].join(" "))
+  }));
+}
+
+async function allItems() {
+  if (cache.items && Date.now() - cache.at < CACHE_MS) return cache.items;
+  if (!cache.loading) {
+    cache.loading = loadAllItems()
+      .then(items => { cache = { at: Date.now(), items, loading: null }; return items; })
+      .catch(e => { cache.loading = null; throw e; });
+  }
+  return cache.loading;
+}
+
+// Rangering: varenr. starter med søgningen → navn starter med → lokation
+// indeholder → resten. Derefter varenr.
+function search(items, q) {
+  const words = norm(q).split(" ").filter(Boolean);
+  const whole = norm(q);
+  const hits = items.filter(it => words.every(w => it._text.includes(w)));
+  const rank = it => it._item.startsWith(whole) ? 0 : it._name.startsWith(whole) ? 1 : it._loc.includes(whole) ? 2 : 3;
+  hits.sort((a, b) => rank(a) - rank(b) || a.item.localeCompare(b.item, "da", { numeric: true }));
+  return hits;
+}
+const clean = ({ _text, _item, _name, _loc, ...x }) => x;
+
 module.exports = async function (context, req) {
   const user = await A.requireUniconta(context, req, "varelager");
   if (!user) return;
 
   const q = String(req.query.q || "").trim().slice(0, 100);
-  if (!q) return A.json(context, 400, { error: "Skriv et varenummer" });
+  if (!q) return A.json(context, 400, { error: "Skriv et varenummer, en stregkode, et varenavn eller en lokation" });
 
   try {
     let rows = await query(`${ENTITY}?$filter=${encodeURIComponent(`Item eq '${esc(q)}'`)}&$top=5`);
@@ -78,13 +134,13 @@ module.exports = async function (context, req) {
       return A.json(context, 200, { q, matchedOn, items: rows.map(normalize) });
     }
 
-    const similar = await tryQuery(
-      `${ENTITY}?$filter=${encodeURIComponent(`startswith(Item,'${esc(q)}')`)}&$orderby=Item asc&$top=20`, context);
+    const hits = search(await allItems(), q);
     return A.json(context, 200, {
       q,
       matchedOn: null,
       items: [],
-      suggestions: similar.map(normalize).map(({ raw, ...x }) => x)
+      total: hits.length,
+      suggestions: hits.slice(0, MAX_RESULTS).map(clean)
     });
   } catch (e) {
     context.log.error("uniconta-varelager:", e);
