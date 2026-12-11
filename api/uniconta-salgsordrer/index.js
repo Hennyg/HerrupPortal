@@ -5,6 +5,14 @@
 const A = require("../_unicontaAccess");
 const { unicontaFetch } = require("../_uniconta");
 
+// Kostpris og avance må ikke vises i portalen – felterne fjernes fra de rå
+// Uniconta-data, inden de sendes til browseren ("Vis alle data").
+const SKJULT_FELT = /cost|kost|margin|profit|dækning|contrib/i;
+function utenKost(row) {
+  if (!row || typeof row !== "object") return row;
+  return Object.fromEntries(Object.entries(row).filter(([k]) => !SKJULT_FELT.test(k)));
+}
+
 const ORDER_ENTITY = process.env.UNICONTA_ORDER_ENTITY || "DebtorOrderClient";
 const LINE_ENTITY = process.env.UNICONTA_ORDERLINE_ENTITY || "DebtorOrderLineClient";
 
@@ -36,7 +44,7 @@ function normalizeOrder(row) {
     total: num(row, ["OrderTotal", "Total", "TotalAmount", "SalesValue"]),
     deliveryName: str(row, ["DeliveryName"]),
     deliveryAddress: [str(row, ["DeliveryAddress1"]), str(row, ["DeliveryZipCode"]), str(row, ["DeliveryCity"])].filter(Boolean).join(", "),
-    raw: row
+    raw: utenKost(row)
   };
 }
 
@@ -52,7 +60,7 @@ function normalizeLine(row) {
     discountPct: num(row, ["DiscountPct", "DiscountPercent"]),
     total: num(row, ["Total", "Amount", "LineTotal"]),
     warehouse: str(row, ["Warehouse"]),
-    raw: row
+    raw: utenKost(row)
   };
 }
 
