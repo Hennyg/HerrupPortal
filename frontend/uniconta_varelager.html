@@ -42,7 +42,8 @@
   .vlFact .l{ font-size:.78rem; color:#6b7280; }
   .vlFact .v{ font-weight:600; color:#111; word-break:break-word; }
   .badge{ display:inline-block; font-size:.75rem; font-weight:600; padding:2px 8px; border-radius:999px; background:#fee2e2; color:#991b1b; margin-left:6px; vertical-align:middle; }
-  .vlRawBtn{ margin-top:12px; }
+  .vlRawBtn{ margin-top:14px; display:inline-flex; align-items:center; gap:6px; font-weight:600; border:1px solid var(--nav-accent, #1f6c7a); color:var(--nav-accent, #1f6c7a); background:#fff; }
+  .vlRawBtn:hover{ background:#eef6f7; }
   .vlRaw{ margin-top:10px; max-height:360px; overflow:auto; border:1px solid #e5e7eb; border-radius:10px; }
   .vlRaw table{ width:100%; border-collapse:collapse; font-size:.85rem; }
   .vlRaw td{ padding:.35rem .6rem; border-bottom:1px solid #f1f5f9; vertical-align:top; word-break:break-word; }
@@ -52,7 +53,13 @@
   .vlSugg{ display:flex; flex-direction:column; gap:6px; margin-top:8px; }
   .vlSuggBtn{ text-align:left; border:1px solid #e5e7eb; background:#fff; border-radius:10px; padding:.55rem .75rem; cursor:pointer; font:inherit; }
   .vlSuggBtn:hover{ background:#f8fafc; border-color:var(--nav-accent); }
+  .vlSuggBtn{ display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; }
+  .vlSuggBtn .t{ min-width:0; }
   .vlSuggBtn .s{ color:#6b7280; font-size:.85rem; }
+  .vlSuggBtn .a{ flex:0 0 auto; text-align:right; }
+  .vlSuggBtn .a .n{ font-size:1.25rem; font-weight:800; line-height:1; color:#065f46; }
+  .vlSuggBtn .a .n.zero{ color:#991b1b; }
+  .vlSuggBtn .a .l{ font-size:.72rem; color:#6b7280; }
 
   .vlRecent{ margin-top:18px; }
   .vlRecent h2{ font-size:.95rem; color:#374151; margin:0 0 6px; }
@@ -173,8 +180,14 @@
         ${total > list.length ? `<div class="muted" style="font-size:.88rem;margin-top:2px">Viser de første ${list.length} – skriv mere for at indsnævre.</div>` : ""}
         <div class="vlSugg">${list.map(x => `
           <button type="button" class="vlSuggBtn" data-q="${esc(x.item)}" data-fromlist="1">
-            <div><strong>${esc(x.item)}</strong> – ${esc(x.name)}</div>
-            <div class="s">Disponibel: ${fmtNum(x.available)}${x.unit ? " " + esc(x.unit) : ""}${(x.warehouse || x.location) ? ` · Lokation: ${esc([x.warehouse, x.location].filter(Boolean).join(" / "))}` : ""}</div>
+            <div class="t">
+              <div><strong>${esc(x.item)}</strong> – ${esc(x.name)}</div>
+              ${(x.warehouse || x.location) ? `<div class="s">Lokation: ${esc([x.warehouse, x.location].filter(Boolean).join(" / "))}</div>` : ""}
+            </div>
+            <div class="a">
+              <div class="n${x.available !== null && x.available !== undefined && x.available <= 0 ? " zero" : ""}">${fmtNum(x.available)}</div>
+              <div class="l">Disponibel${x.unit ? " · " + esc(x.unit) : ""}</div>
+            </div>
           </button>`).join("")}
         </div>
       </div>`;
@@ -273,7 +286,7 @@
         <div class="vlFacts">
           ${facts.map(([l, v]) => `<div class="vlFact"><div class="l">${esc(l)}</div><div class="v">${esc(v)}</div></div>`).join("")}
         </div>
-        <button type="button" class="btn vlRawBtn" data-raw="${i}">Vis alle data</button>
+        <button type="button" class="btn vlRawBtn" data-raw="${i}">📋 Vis alle data</button>
         <div class="vlRaw" id="raw${i}" hidden><table>${rawRows}</table></div>
       </div>`;
   }
@@ -337,7 +350,7 @@
       if (r) {
         const box = $("raw" + r.dataset.raw);
         box.hidden = !box.hidden;
-        r.textContent = box.hidden ? "Vis alle data" : "Skjul alle data";
+        r.textContent = box.hidden ? "📋 Vis alle data" : "📋 Skjul alle data";
       }
     });
   }
