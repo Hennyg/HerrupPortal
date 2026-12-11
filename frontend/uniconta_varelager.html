@@ -251,8 +251,7 @@
       ["Varegruppe", it.group || "–"],
       ["Stregkode (EAN)", it.ean || "–"],
       ["Lager / lokation", [it.warehouse, it.location].filter(Boolean).join(" / ") || "–"],
-      ["Salgspris", fmtKr(it.salesPrice)],
-      ["Kostpris", fmtKr(it.costPrice)]
+      ["Salgspris", fmtKr(it.salesPrice)]
     ];
     const rawRows = Object.entries(it.raw || {})
       .filter(([, v]) => v !== null && v !== "" && typeof v !== "object")
