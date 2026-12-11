@@ -2111,7 +2111,7 @@ if (window.updateHeaderStatus) {
         { label: "Privat mail",     value: esc(d.privatMail || "–") },
         { label: "Privat telefon",  value: valueOrHidden(d.privatTlf, d.telefonVises) },
         { label: "Privat adresse",  value: valueOrHidden(d.privatAdresse, d.adresseVises) },
-        { label: "Privat postby",   value: valueOrHidden(d.privatPostby, d.adresseVises) },
+        { label: "Privat postnummer bynavn",value: valueOrHidden(d.privatPostby, d.adresseVises) },
       ];
 
       return `<div class="detail-grid">${rows.map(row =>
@@ -2169,7 +2169,7 @@ if (window.updateHeaderStatus) {
             <input type="text" id="ePrivatAdresse" value="${escAttr(d.privatAdresse)}" />
           </div>
           <div class="editField">
-            <label for="ePrivatPostby">Privat postby</label>
+            <label for="ePrivatPostby">Privat postnummer bynavn</label>
             <input type="text" id="ePrivatPostby" value="${escAttr(d.privatPostby)}" />
           </div>
         </div>
@@ -2181,7 +2181,7 @@ if (window.updateHeaderStatus) {
           </div>
           <div class="visToggleRow">
             <input type="checkbox" id="eAdresseVises" ${d.adresseVises ? "checked" : ""} />
-            <label for="eAdresseVises">Vis privat adresse + postby for kolleger</label>
+            <label for="eAdresseVises">Vis privat adresse + postnummer bynavn for kolleger</label>
           </div>
         </div>
       `;
