@@ -10,6 +10,14 @@ const { unicontaFetch } = require("../_uniconta");
 
 const ENTITY = process.env.UNICONTA_INVITEM_ENTITY || "InvItemClient";
 
+// Kostpris og avance må ikke vises i portalen – felterne fjernes fra de rå
+// Uniconta-data, inden de sendes til browseren ("Vis alle data").
+const SKJULT_FELT = /cost|kost|margin|profit|dækning|contrib/i;
+function utenKost(row) {
+  if (!row || typeof row !== "object") return row;
+  return Object.fromEntries(Object.entries(row).filter(([k]) => !SKJULT_FELT.test(k)));
+}
+
 function esc(v) { return String(v || "").replace(/'/g, "''"); }
 
 function firstValue(row, names) {
@@ -43,9 +51,8 @@ function normalize(row) {
     ordered: num(firstValue(row, ["QtyOrdered", "Ordered"])),
     available,
     salesPrice: num(firstValue(row, ["SalesPrice1", "SalesPrice", "Price"])),
-    costPrice: num(firstValue(row, ["CostPrice", "CostValue"])),
     blocked: Boolean(firstValue(row, ["Blocked"])),
-    raw: row
+    raw: utenKost(row)
   };
 }
 
