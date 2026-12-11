@@ -101,6 +101,8 @@
     /* Arbejdsmiljø (AMR/AML) - Entra "Employee Type" */
     .amr-star { width:14px; flex-shrink:0; color:#c30a14; font-size:1rem; line-height:1; text-align:center; cursor:help; }
     .modal-amr { color:#c30a14; font-weight:600; white-space:nowrap; }
+    .amrLegend { flex-shrink:0; display:flex; align-items:center; gap:4px; font-size:.85rem; color:#4b5563; margin:0 0 .6rem; }
+    .amrLegend .amr-star { cursor:default; }
 
     /* Status */
     .badge-ok  { background:#d1fae5; color:#065f46; font-size:.78rem; padding:2px 8px; border-radius:999px; }
@@ -758,7 +760,7 @@
     <div class="navbar-inner">
       <div class="brand">
         <div class="logo" aria-label="Herrup Portal"></div>
-        <div>Medarbejdere</div>
+        <div>Alle medarbejdere</div>
       </div>
       <div class="nav">
         <span id="userLine" class="muted" style="color:#fff;opacity:.9">Henter medarbejder...</span>
@@ -769,9 +771,7 @@
     <div class="nav-accent"></div>
   </div>
 
-  <div class="container" style="padding-top:1.5rem">
-    <h1 class="pageTitle">Alle medarbejdere</h1>
-    <div class="pageSub">Medlemmer af gruppen "Alle - lely center herrup"</div>
+  <div class="container" style="padding-top:.9rem">
 
     <!-- Faner -->
     <div class="tabs">
@@ -782,6 +782,7 @@
 
     <!-- Liste -->
     <div class="panel" id="listView">
+      <div class="amrLegend"><span class="amr-star">★</span> = Arbejdsmiljørepræsentant (AMR) eller arbejdsmiljøleder (AML). Hold musen over stjernen for at se rollen.</div>
       <div class="userToolbar">
         <div class="clearable">
           <input id="search" type="text" placeholder="Søg navn, e-mail, titel…" autocomplete="off" />
