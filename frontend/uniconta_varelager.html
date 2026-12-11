@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/assets/favicon-32x32.png">
 
 <style>
-  .vlWrap{ max-width:720px; margin:0 auto; }
+  .vlWrap{ max-width:1100px; margin:0 auto; }
   .brandMobile{ display:none; }
 
   .vlField{ position:relative; }
@@ -42,6 +42,16 @@
   .vlFact .l{ font-size:.78rem; color:#6b7280; }
   .vlFact .v{ font-weight:600; color:#111; word-break:break-word; }
   .badge{ display:inline-block; font-size:.75rem; font-weight:600; padding:2px 8px; border-radius:999px; background:#fee2e2; color:#991b1b; margin-left:6px; vertical-align:middle; }
+  /* Varekort: data til venstre (2/3), billede til højre (1/3) */
+  .vlCardGrid{ display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr); gap:18px; align-items:start; }
+  .vlImg{ border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb; aspect-ratio:1 / 1; display:flex; align-items:center; justify-content:center; overflow:hidden; text-align:center; padding:8px; }
+  .vlImg img{ max-width:100%; max-height:100%; object-fit:contain; cursor:zoom-in; border-radius:6px; background:#fff; }
+  .vlImg .msg{ color:#6b7280; font-size:.92rem; }
+  .vlImg .msg.err{ color:#991b1b; font-weight:600; }
+  @media (max-width: 760px){
+    .vlCardGrid{ grid-template-columns:1fr; }
+    .vlImg{ aspect-ratio:auto; min-height:160px; max-height:320px; }
+  }
   .vlRawBtn{ margin-top:14px; display:inline-flex; align-items:center; gap:6px; font-weight:600; border:1px solid var(--nav-accent, #1f6c7a); color:var(--nav-accent, #1f6c7a); background:#fff; }
   .vlRawBtn:hover{ background:#eef6f7; }
   .vlRaw{ margin-top:10px; max-height:360px; overflow:auto; border:1px solid #e5e7eb; border-radius:10px; }
@@ -107,8 +117,7 @@
     </div>
 
     <div id="noAccess" class="panel noAccess" hidden>
-      <h2>Ingen adgang</h2>
-      <div class="muted">Du har ikke adgang til Varelager. Kontakt IT, hvis du skal have adgang.</div>
+      <h2>Ingen adgang. kontakt Henrik</h2>
     </div>
 
     <div id="app">
@@ -244,6 +253,7 @@
         ? `<button type="button" class="btn vlBack" data-back>← Tilbage til listen (${listState.total} varer)</button>`
         : "";
       $("result").innerHTML = back + data.items.map((it, i) => renderItem(it, i, data.matchedOn)).join("");
+      visBilleder();
       addRecent(q);
     } else {
       const s = data.suggestions || [];
@@ -273,6 +283,8 @@
 
     return `
       <div class="vlCard">
+       <div class="vlCardGrid">
+        <div class="vlMain">
         <div class="vlHead">
           <div>
             <h2 class="vlName">${esc(it.name || "(uden navn)")}${it.blocked ? '<span class="badge">Spærret</span>' : ""}</h2>
@@ -287,8 +299,46 @@
           ${facts.map(([l, v]) => `<div class="vlFact"><div class="l">${esc(l)}</div><div class="v">${esc(v)}</div></div>`).join("")}
         </div>
         <button type="button" class="btn vlRawBtn" data-raw="${i}">📋 Vis alle data</button>
+        </div>
+        <div class="vlImg" data-img="${esc(it.item)}"><span class="msg">Henter billede…</span></div>
+       </div>
         <div class="vlRaw" id="raw${i}" hidden><table>${rawRows}</table></div>
       </div>`;
+  }
+
+  // ── Varebilleder (/api/uniconta/varebillede, fra varelager_billeder) ──────
+  const imgCache = new Map();        // varenr. -> { url } | { msg, err }
+  async function hentBillede(item) {
+    if (imgCache.has(item)) return imgCache.get(item);
+    let res;
+    try {
+      const r = await fetch(`/api/uniconta/varebillede?item=${encodeURIComponent(item)}`);
+      if (r.ok) {
+        res = { url: URL.createObjectURL(await r.blob()) };
+      } else {
+        const j = await r.json().catch(() => null);
+        if (r.status === 404) res = { msg: "Intet billede" };
+        else if (j?.kode === "ikke-sat-op") res = { msg: "Billeder er ikke sat op" };
+        else res = { msg: "Ingen adgang. kontakt Henrik", err: true };   // 401/403/503 m.m.
+      }
+    } catch {
+      res = { msg: "Ingen adgang. kontakt Henrik", err: true };
+    }
+    imgCache.set(item, res);
+    return res;
+  }
+  function visBilleder() {
+    document.querySelectorAll(".vlImg[data-img]").forEach(async box => {
+      const item = box.dataset.img;
+      const res = await hentBillede(item);
+      if (!box.isConnected) return;
+      if (res.url) {
+        box.innerHTML = `<img src="${res.url}" alt="Billede af ${esc(item)}" title="Klik for fuld størrelse">`;
+        box.querySelector("img").addEventListener("click", () => window.open(res.url, "_blank"));
+      } else {
+        box.innerHTML = `<span class="msg${res.err ? " err" : ""}">${esc(res.msg)}</span>`;
+      }
+    });
   }
 
   // Markér teksten, så næste scan fra håndscanneren erstatter den.
@@ -376,3 +426,6 @@
 <script src="/assets/track.js" defer></script>
 </body>
 </html>
+
+
+

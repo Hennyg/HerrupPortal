@@ -192,3 +192,6 @@ module.exports = async function (context, req) {
     return A.json(context, 502, { error: "Uniconta-fejl: " + e.message });
   }
 };
+
+
+

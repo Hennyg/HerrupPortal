@@ -67,3 +67,6 @@ window.KL_HJAELP_ELEMENTER = [
   { id: 'btnServiceaftaler', label: 'Admin-knap: Serviceaftaler' },
   { id: 'btnRabat',          label: 'Admin-knap: Kemi rabat' }
 ];
+
+
+
