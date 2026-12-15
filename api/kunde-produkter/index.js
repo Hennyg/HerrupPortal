@@ -34,7 +34,9 @@ module.exports = async function (context, req) {
   if (!N.getPrincipal(req)) return N.json(context, 401, { error: "Ikke logget ind" });
   try {
     if (!cache.produkter || Date.now() - cache.at > 2 * 60 * 1000) {
-      const filter = encodeURIComponent("cr1eb_lch_aktiv eq true");
+      // Samme regel som kundekortet (api/kunde): tom aktiv-markering = aktiv.
+      // Kun produkter, der udtrykkeligt er sat inaktive, udelades.
+      const filter = encodeURIComponent("(cr1eb_lch_aktiv eq true or cr1eb_lch_aktiv eq null)");
       const [rows, adr] = await Promise.all([
         fetchAll(`${PRODUKT_TABLE}?$select=${SELECT}&$filter=${filter}`),
         // Produktets adresse (via adressekey) – til Adresse/Postnr./By i udskriften
