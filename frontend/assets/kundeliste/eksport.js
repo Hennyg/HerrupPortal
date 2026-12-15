@@ -114,10 +114,18 @@
   // Option-nøgler sammenlignes uden hensyn til store/små bogstaver og mellemrum,
   // så fx "Sand" i data matcher "SAND" i listen.
   const normKey = k => String(k ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+  // Samme option kan ligge under flere stavemåder (fx "SAND" tom og "Sand " = 1).
+  // Alle varianter samles, og den første udfyldte værdi bruges.
   function udstyrVal(p, key) {
     if (!p?.udstyr) return '';
-    if (p.udstyr[key] !== undefined) return p.udstyr[key];
-    if (!p._ud) p._ud = new Map(Object.entries(p.udstyr).map(([k, v]) => [normKey(k), v]));
+    if (!p._ud) {
+      p._ud = new Map();
+      for (const [k, v] of Object.entries(p.udstyr)) {
+        const nk = normKey(k);
+        const tekst = String(v ?? '').trim();
+        if (!p._ud.has(nk) || (tekst && !String(p._ud.get(nk) ?? '').trim())) p._ud.set(nk, v);
+      }
+    }
     return p._ud.get(normKey(key)) ?? '';
   }
   const optFelt = key => ({ id: 'o:' + key, gruppe: 'Options', label: key, option: key, value: (k, p) => cleanText(udstyrVal(p, key)) });
@@ -644,7 +652,7 @@
   $('exReset').onclick = () => {
     valgt = new Set(STANDARD_FELTER);
     krav = new Set();
-    kontaktTyper = new Set(['ejer', 'ansat']);
+    kontaktTyper = new Set();
     $('exReqMode').value = 'alle';
     $('exOverskrift').value = 'Kundeliste';
     $('exKunMedOption').checked = false;
