@@ -93,7 +93,8 @@ async function graphGet(token, url) {
   return data;
 }
 
-async function getWorkbookUsedRange(token, fileUrl, sheetName) {
+// Åbner regnearket og henter listen over ark (ét kald, genbruges til alle ark)
+async function openWorkbook(token, fileUrl) {
   const shareId = graphShareId(fileUrl);
   const item = await graphGet(token, `https://graph.microsoft.com/v1.0/shares/${shareId}/driveItem?$select=id,name,webUrl,parentReference`);
   const driveId = item?.parentReference?.driveId;
@@ -101,11 +102,16 @@ async function getWorkbookUsedRange(token, fileUrl, sheetName) {
   if (!driveId || !itemId) throw new Error("Kunne ikke finde driveId/itemId for regnearket via vagtferieplanurl");
 
   const sheets = await graphGet(token, `https://graph.microsoft.com/v1.0/drives/${driveId}/items/${itemId}/workbook/worksheets?$select=id,name,position,visibility`);
-  const sheet = (sheets.value || []).find(x => clean(x.name) === clean(sheetName));
-  if (!sheet) throw new Error(`Ark ikke fundet: ${sheetName}. Fundne ark: ${(sheets.value || []).map(x => x.name).join(", ")}`);
+  return { driveId, itemId, fileName: item.name, fileWebUrl: item.webUrl, sheets: sheets.value || [] };
+}
 
-  const range = await graphGet(token, `https://graph.microsoft.com/v1.0/drives/${driveId}/items/${itemId}/workbook/worksheets/${sheet.id}/usedRange(valuesOnly=true)`);
-  return { fileName: item.name, fileWebUrl: item.webUrl, sheetName: sheet.name, values: range.values || [] };
+function findSheet(wb, sheetName) {
+  return wb.sheets.find(x => clean(x.name) === clean(sheetName)) || null;
+}
+
+async function getSheetValues(token, wb, sheet) {
+  const range = await graphGet(token, `https://graph.microsoft.com/v1.0/drives/${wb.driveId}/items/${wb.itemId}/workbook/worksheets/${sheet.id}/usedRange(valuesOnly=true)`);
+  return range.values || [];
 }
 
 function isHeader(row) {
@@ -218,32 +224,99 @@ function parseEmployees(values, year) {
   return { employees, parserInfo };
 }
 
-async function getYearPayload(context, fileUrl, sheetName, year, refresh) {
-  const key = `${fileUrl}|${sheetName}|${year}`;
+// Fletter næste års ark ind i årets data.
+// Hvert ark starter ugen før uge 1 og kan køre ind i næste år, så arkene
+// overlapper omkring nytår. Datoer i årets år tages fra årets ark, datoer
+// i næste år fra næste års ark. Medarbejdere matches på navn (+ område).
+function mergeNextYear(employees, nextEmployees, year) {
+  const byNameArea = new Map(employees.map(e => [`${norm(e.name)}|${norm(e.area)}`, e]));
+  const byName = new Map();
+  for (const e of employees) if (!byName.has(norm(e.name))) byName.set(norm(e.name), e);
+
+  // Årets ark: fjern dage, der hører til næste år (de kommer fra næste års ark)
+  for (const e of employees) e.days = e.days.filter(d => Number(d.year) <= year);
+
+  for (const n of nextEmployees) {
+    const nextDays = n.days.filter(d => Number(d.year) > year).map(d => ({ ...d, sheet: String(year + 1) }));
+    const target = byNameArea.get(`${norm(n.name)}|${norm(n.area)}`) || byName.get(norm(n.name));
+    if (target) {
+      target.days = target.days.concat(nextDays);
+    } else {
+      // Ny medarbejder, der kun står i næste års ark
+      const e = { name: n.name, area: n.area, section: n.section, sourceRows: [], days: nextDays };
+      employees.push(e);
+      byNameArea.set(`${norm(e.name)}|${norm(e.area)}`, e);
+      byName.set(norm(e.name), e);
+    }
+  }
+
+  for (const e of employees) e.days.sort((a, b) => a.date.localeCompare(b.date));
+  return employees;
+}
+
+async function getYearPayload(context, fileUrl, sheetName, year, refresh, includeNext) {
+  const key = `${fileUrl}|${sheetName}|${year}|${includeNext ? "next" : "single"}`;
   const now = Date.now();
   const cached = globalThis.__vagtferieCache.get(key);
   if (!refresh && cached && now - cached.cachedAt < CACHE_TTL_MS) return { ...cached.payload, cache: { hit: true, cachedAt: cached.cachedAt, ttlMs: CACHE_TTL_MS } };
 
   const token = await getGraphToken();
-  const wb = await getWorkbookUsedRange(token, fileUrl, sheetName);
-  const parsed = parseEmployees(wb.values, year);
+  const wb = await openWorkbook(token, fileUrl);
+
+  const sheet = findSheet(wb, sheetName);
+  if (!sheet) {
+    const e = new Error(`Ark ikke fundet: ${sheetName}. Fundne ark: ${wb.sheets.map(x => x.name).join(", ")}`);
+    e.status = 404;
+    throw e;
+  }
+
+  // Næste års ark (fx "2027" når året er 2026) – kun hvis det findes
+  const nextSheet = includeNext ? findSheet(wb, String(year + 1)) : null;
+
+  const [values, nextValues] = await Promise.all([
+    getSheetValues(token, wb, sheet),
+    nextSheet ? getSheetValues(token, wb, nextSheet) : Promise.resolve(null)
+  ]);
+
+  const parsed = parseEmployees(values, year);
+  const parserInfo = { [sheet.name]: parsed.parserInfo };
+
+  if (nextValues) {
+    try {
+      const nextParsed = parseEmployees(nextValues, year + 1);
+      mergeNextYear(parsed.employees, nextParsed.employees, year);
+      parserInfo[nextSheet.name] = nextParsed.parserInfo;
+    } catch (e) {
+      // Et tomt eller halvfærdigt næste års ark må ikke vælte årets data
+      context.log(`vagtferieplan: næste års ark (${nextSheet.name}) springes over: ${e.message}`);
+      parserInfo[nextSheet.name] = { skipped: e.message };
+    }
+  }
+
   const payload = {
-    source: { fileName: wb.fileName, fileWebUrl: wb.fileWebUrl, sheetName: wb.sheetName },
+    source: {
+      fileName: wb.fileName,
+      fileWebUrl: wb.fileWebUrl,
+      sheetName: sheet.name,
+      sheets: [sheet.name, ...(nextValues && !parserInfo[nextSheet.name]?.skipped ? [nextSheet.name] : [])]
+    },
     year,
     today: new Date().toISOString().slice(0, 10),
     generatedAt: new Date().toISOString(),
     employees: parsed.employees,
     legend: LEGEND,
-    parserInfo: parsed.parserInfo
+    parserInfo
   };
   globalThis.__vagtferieCache.set(key, { cachedAt: now, payload });
-  context.log(`vagtferieplan cache refresh: ${sheetName}, employees=${payload.employees.length}`);
+  context.log(`vagtferieplan cache refresh: ${payload.source.sheets.join("+")}, employees=${payload.employees.length}`);
   return { ...payload, cache: { hit: false, cachedAt: now, ttlMs: CACHE_TTL_MS } };
 }
 
 module.exports = async function(context, req) {
   const year = Number(req.query.year || new Date().getFullYear());
   const sheetName = clean(req.query.sheet || String(year));
+  // Næste års ark flettes med, medmindre der bedes om et bestemt ark (?sheet=) eller ?next=0
+  const includeNext = !req.query.sheet && !["0", "false", "no"].includes(String(req.query.next || "").toLowerCase());
   const refresh = ["1", "true", "yes"].includes(String(req.query.refresh || "").toLowerCase());
   const debug = ["1", "true", "yes"].includes(String(req.query.debug || "").toLowerCase());
   const fileUrl = process.env.vagtferieplanurl || process.env.VAGTFERIEPLANURL || process.env.VAGT_FERIE_PLAN_URL;
@@ -252,7 +325,7 @@ module.exports = async function(context, req) {
   if (!Number.isInteger(year) || year < 2000 || year > 2100) return json(context, 400, { error: "invalid_year", message: "Ugyldigt år" });
 
   try {
-    const payload = await getYearPayload(context, fileUrl, sheetName, year, refresh);
+    const payload = await getYearPayload(context, fileUrl, sheetName, year, refresh, includeNext);
     const response = {
       source: payload.source,
       year: payload.year,
