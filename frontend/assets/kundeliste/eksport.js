@@ -172,6 +172,7 @@
     .exReqPop label:hover { background:#f9fafb; }
     .exGroup label .exReqMark { color:var(--red); font-weight:700; margin-left:2px; }
     .exGroup.kontakter { grid-column:1 / -1; }
+    .exKHelp { font-size:13px; color:#374151; background:#f9fafb; border:1px solid var(--border); border-radius:6px; padding:6px 9px; margin-bottom:8px; }
     .exKontaktBody { display:flex; gap:28px; flex-wrap:wrap; }
     .exKontaktBody .exKTyper { border-right:1px solid var(--border); padding-right:28px; }
     .exKontaktBody .exKSub { font-size:12px; color:#6b7280; margin-bottom:4px; }
@@ -324,6 +325,7 @@
           ? `<span class="exGroupBtns">${reqUi}<button type="button" data-all="${esc(navn)}">Markér alle / ingen</button></span>`
           : '<span style="text-transform:none;letter-spacing:0">kræver "én linje pr. produkt"</span>'}</h4>
         ${navn === 'Kontakter' ? `
+        <div class="exKHelp">Bruges kun, hvis du vil se, hvilke kontaktpersoner vores kontaktbog (Kontakter-appen) har på kunden. Lad felterne være tomme, hvis du ikke skal bruge kontakter i udskriften.</div>
         <div class="exKontaktBody">
           <div class="exKTyper">
             <div class="exKSub">Hvem skal med (fra Kontakter-appen)</div>
