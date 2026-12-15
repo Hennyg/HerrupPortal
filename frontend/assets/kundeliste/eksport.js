@@ -221,6 +221,7 @@
         <div class="exGroups" id="exGroups"></div>
       </div>
       <div class="exFoot">
+        <button type="button" class="btn" id="exReset" title="Nulstil alle valg til standard">↺ Nulstil</button>
         <span class="msg" id="exMsg"></span>
         <button type="button" class="btn" id="exCopy" title="Kopiér som tabel (tabulator-adskilt) – klar til Excel/Outlook">📋 Kopiér</button>
         <button type="button" class="btn" id="exExcel" title="Hent som Excel-fil med en tabel">📊 Excel</button>
@@ -231,7 +232,8 @@
   const $ = id => document.getElementById(id);
 
   // ── Valg (huskes i browseren) ────────────────────────────────────────────
-  let valgt = new Set(['k:kundenr', 'k:navn', 'k:omraade']);
+  const STANDARD_FELTER = ['k:kundenr', 'k:navn', 'k:omraade'];
+  let valgt = new Set(STANDARD_FELTER);
   let krav = new Set();            // felter, der skal have tekst, før linjen kommer med
   try {
     const s = JSON.parse(localStorage.getItem(STORE) || 'null');
@@ -250,16 +252,19 @@
   function alleFelter() {
     return [...KUNDE_FELTER, ...KONTAKT_FELTER, ...PRODUKT_FELTER, ...optionKeys.map(optFelt), ...BLANK];
   }
+  // Kontaktfelter kommer kun med, når Ejere og/eller Andre ansatte er valgt
+  const kontaktOk = f => !f.kontakt || kontaktTyper.size > 0;
+
   // Valgte felter i fast rækkefølge; produkt/options kun ved én linje pr. produkt
   function valgteFelter() {
     const prod = niveau() === 'produkt';
-    return alleFelter().filter(f => valgt.has(f.id) && (prod || !(f.id.startsWith('p:') || f.id.startsWith('o:'))));
+    return alleFelter().filter(f => valgt.has(f.id) && kontaktOk(f) && (prod || !(f.id.startsWith('p:') || f.id.startsWith('o:'))));
   }
 
   // Krav, der kan bruges på det valgte niveau (produkt/options kun ved én linje pr. produkt)
   function aktiveKrav() {
     const prod = niveau() === 'produkt';
-    return alleFelter().filter(f => krav.has(f.id) && !f.blank && (prod || !(f.id.startsWith('p:') || f.id.startsWith('o:'))));
+    return alleFelter().filter(f => krav.has(f.id) && !f.blank && kontaktOk(f) && (prod || !(f.id.startsWith('p:') || f.id.startsWith('o:'))));
   }
   function renderKravRow() {
     const aktive = aktiveKrav();
@@ -369,6 +374,7 @@
     $('exGroups').querySelectorAll('input[data-ktype]').forEach(cb => cb.onchange = () => {
       cb.checked ? kontaktTyper.add(cb.dataset.ktype) : kontaktTyper.delete(cb.dataset.ktype);
       gem();
+      renderKravRow();
     });
     $('exGroups').querySelectorAll('[data-all]').forEach(b => b.onclick = () => {
       const boxes = [...b.closest('.exGroup').querySelectorAll('input[type=checkbox]:not([data-krav]):not([data-ktype])')];
@@ -427,10 +433,7 @@
       buildSaMap(j.items || []);
     }
     if (kravFelter.some(f => f.id.startsWith('k:rb_'))) await ensureRbFor();
-    if (fields.some(f => f.kontakt) || kravFelter.some(f => f.kontakt)) {
-      if (!kontaktTyper.size) throw new Error('Vælg Ejere og/eller Andre ansatte under Kontakter');
-      await ensureKontakter();
-    }
+    if (fields.some(f => f.kontakt) || kravFelter.some(f => f.kontakt)) await ensureKontakter();
     const alleKrav = $('exReqMode').value !== 'mindst';
     const harTekst = (f, k, p) => String(f.value(k, p) ?? '').trim() !== '';
     const opfylder = (k, p) => !kravFelter.length ||
@@ -635,6 +638,19 @@
   $('exOverskrift').oninput = gem;
   $('exReqMode').onchange = gem;
   $('exReqClear').onclick = () => { krav.clear(); gem(); renderGroups(); };
+  // Nulstil: alle valg tilbage til standard (og glemt i browseren)
+  $('exReset').onclick = () => {
+    valgt = new Set(STANDARD_FELTER);
+    krav = new Set();
+    kontaktTyper = new Set(['ejer', 'ansat']);
+    $('exReqMode').value = 'alle';
+    $('exOverskrift').value = 'Kundeliste';
+    $('exKunMedOption').checked = false;
+    document.querySelector('input[name=exNiveau][value="kunde"]').checked = true;
+    try { localStorage.removeItem(STORE); } catch {}
+    renderGroups();
+    msg('Valgene er nulstillet', 'ok');
+  };
   wrap.addEventListener('click', e => {
     if (!e.target.closest('.exReqWrap')) wrap.querySelectorAll('.exReqPop').forEach(p => p.hidden = true);
   });
