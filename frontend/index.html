@@ -89,6 +89,24 @@
     @media (max-width: 720px) { .hero { grid-template-columns: 1fr; } }
     /* Rullebåndet over nyheden – samme bredde som nyheds-tile'n */
     .tileTicker.fullWidth { max-width:none; margin:0; }
+
+    /* ── Nyheds-tile: fast højde, så feltet ikke hopper når nyheden skifter ──
+       Plads til overskrift på maks 2 linjer + tekst på maks 3 linjer.
+       Længere tekst afkortes med "…" – hele tile'n er klikbar til nyheden. */
+    .newsTileBody {
+      height: calc(2 * 1.2 * 1.6rem + .3rem + 3 * 1.4 * .85rem);
+      display:flex; flex-direction:column; justify-content:center;
+      overflow:hidden;
+    }
+    #newsTitle, #newsTip {
+      display:-webkit-box; -webkit-box-orient:vertical; overflow:hidden;
+      overflow-wrap:anywhere; flex:0 0 auto;
+    }
+    #newsTitle { line-height:1.2; -webkit-line-clamp:2; line-clamp:2; }
+    #newsTip   { line-height:1.4; -webkit-line-clamp:3; line-clamp:3; }
+    @media (max-width: 768px) {
+      .newsTileBody { height: calc(2 * 1.2 * 2.4rem + .3rem + 3 * 1.4 * .85rem); }
+    }
   </style>
 </head>
 
@@ -310,9 +328,3 @@ console.warn("SW register failed", e);
 </script>
 </body>
 </html>
-
-
-
-
-
-
