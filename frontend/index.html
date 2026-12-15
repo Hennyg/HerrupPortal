@@ -286,6 +286,21 @@
     if (d.me && !d.me.adresse) missing.push("adresse");
     if (d.me && !d.me.noed) missing.push("nødkontakt");
 
+    // Udfyldt: ingen ramme på forsiden
+    if (d.me?.member && d.me.complete) return;
+
+    // Mangler: åbn egne oplysninger på fanen Privat – én gang pr. browser-session,
+    // så man stadig kan komme tilbage til forsiden bagefter.
+    if (d.me?.member && !d.me.complete) {
+      let sent = false;
+      try { sent = sessionStorage.getItem("herrup-privat-redirect") === "1"; } catch {}
+      if (!sent) {
+        try { sessionStorage.setItem("herrup-privat-redirect", "1"); } catch {}
+        location.href = "/herrup.html?person=me&tab=privat";
+        return;
+      }
+    }
+
     let meHtml = "";
     if (d.me?.member) {
       meHtml = d.me.complete
