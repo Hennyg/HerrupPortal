@@ -365,7 +365,9 @@
         const omr = [...new Set(all.map(x => x.omraade).filter(Boolean))].sort((a, b) => a.localeCompare(b, "da"));
         sel.innerHTML = `<option value="">Alle</option>` + omr.map(o => `<option${o === cur ? " selected" : ""}>${esc(o)}</option>`).join("");
 
-        $("hentetText").textContent = j.hentet ? `Hentet ${fmtDateTime(j.hentet)}` : "";
+        // Seneste import = nyeste "modifiedon" blandt kunderne (sættes når importen skriver rækken)
+        const importeret = all.reduce((m, x) => (x.opdateret && (!m || x.opdateret > m) ? x.opdateret : m), null);
+        $("hentetText").textContent = importeret ? `Data importeret ${fmtDateTime(importeret)}` : "";
         setStatus(null);
         render();
       } catch (e) {
