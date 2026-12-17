@@ -87,26 +87,9 @@
     /* ── Toplinjen: nyhederne fylder hele bredden, tiles kun til højre ─────── */
     .hero { grid-template-columns: minmax(0,1fr) minmax(190px,auto); }
     @media (max-width: 720px) { .hero { grid-template-columns: 1fr; } }
-    /* Rullebåndet over nyheden – samme bredde som nyheds-tile'n */
-    .tileTicker.fullWidth { max-width:none; margin:0; }
-
-    /* ── Nyheds-tile: fast højde, så feltet ikke hopper når nyheden skifter ──
-       Plads til overskrift på maks 2 linjer + tekst på maks 3 linjer.
-       Længere tekst afkortes med "…" – hele tile'n er klikbar til nyheden. */
-    .newsTileBody {
-      height: calc(2 * 1.2 * 1.6rem + .3rem + 3 * 1.4 * .85rem);
-      display:flex; flex-direction:column; justify-content:center;
-      overflow:hidden;
-    }
-    #newsTitle, #newsTip {
-      display:-webkit-box; -webkit-box-orient:vertical; overflow:hidden;
-      overflow-wrap:anywhere; flex:0 0 auto;
-    }
-    #newsTitle { line-height:1.2; -webkit-line-clamp:2; line-clamp:2; }
-    #newsTip   { line-height:1.4; -webkit-line-clamp:3; line-clamp:3; }
-    @media (max-width: 768px) {
-      .newsTileBody { height: calc(2 * 1.2 * 2.4rem + .3rem + 3 * 1.4 * .85rem); }
-    }
+    /* ── Nyhedsbanneret: dobbelt højde (ca. 70px → 140px), indholdet centreret ── */
+    .newsTile { min-height: 140px; }
+    .newsTileBody { display:flex; flex-direction:column; justify-content:center; }
   </style>
 </head>
 
@@ -265,7 +248,7 @@
 </script>
 
 <script src="/assets/entraCache.js?v=20260925-warm"></script>
-<script src="/assets/newsTicker.js?v=20261210-bred"></script>
+<script src="/assets/newsTicker.js?v=20260925-2"></script>
 <script src="/assets/app.js?v=20261208-hero"></script>
 
 <script>
@@ -285,21 +268,6 @@
     const missing = [];
     if (d.me && !d.me.adresse) missing.push("adresse");
     if (d.me && !d.me.noed) missing.push("nødkontakt");
-
-    // Udfyldt: ingen ramme på forsiden
-    if (d.me?.member && d.me.complete) return;
-
-    // Mangler: åbn egne oplysninger på fanen Privat – én gang pr. browser-session,
-    // så man stadig kan komme tilbage til forsiden bagefter.
-    if (d.me?.member && !d.me.complete) {
-      let sent = false;
-      try { sent = sessionStorage.getItem("herrup-privat-redirect") === "1"; } catch {}
-      if (!sent) {
-        try { sessionStorage.setItem("herrup-privat-redirect", "1"); } catch {}
-        location.href = "/herrup.html?person=me&tab=privat";
-        return;
-      }
-    }
 
     let meHtml = "";
     if (d.me?.member) {
