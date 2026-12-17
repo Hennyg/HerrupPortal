@@ -72,6 +72,12 @@
     .tileTicker { max-width:none; margin:0; }
     .tileTicker .newsTicker { min-height:60px; font-size:1.05rem; }
     .tileTicker .tickerLabel { font-size:.95rem; padding:0 18px; }
+    /* ── Nyhedsfeltet: fast højde, så det ikke hopper når nyheden skifter ─── */
+    .newsTile { height:170px; box-sizing:border-box; overflow:hidden; }
+    .newsTileBody { display:flex; flex-direction:column; justify-content:center; height:100%; }
+    #newsTitle { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:1; overflow:hidden; }
+    #newsTip   { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
+    @media (max-width:720px) { .newsTile { height:200px; } #newsTip { -webkit-line-clamp:5; } }
   </style>
 </head>
 
