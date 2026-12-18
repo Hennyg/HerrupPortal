@@ -193,6 +193,20 @@
     .op-tab input.num { width:60px; }
     .op-tab input[type=checkbox] { width:auto; margin-right:4px; }
     .op-msg { font-size:.85rem; margin-left:.5rem; }
+    .op-help-bg { position:fixed; inset:0; background:rgba(15,23,42,.45); z-index:3000; display:flex; align-items:flex-start; justify-content:center; padding:4vh 1rem; overflow:auto; }
+    .op-help { background:#fff; border-radius:12px; max-width:860px; width:100%; box-shadow:0 20px 50px rgba(0,0,0,.3); font-size:.93rem; line-height:1.5; color:#1f2937; }
+    .op-help header { display:flex; justify-content:space-between; align-items:center; padding:1rem 1.3rem; border-bottom:1px solid #e5e7eb; position:sticky; top:0; background:#fff; border-radius:12px 12px 0 0; }
+    .op-help header h2 { margin:0; font-size:1.2rem; }
+    .op-help header button { border:0; background:none; font-size:1.4rem; cursor:pointer; color:#6b7280; }
+    .op-help .bd { padding:1rem 1.3rem 1.5rem; }
+    .op-help h3 { color:#850c18; font-size:1.02rem; margin:1.3rem 0 .4rem; }
+    .op-help h3:first-child { margin-top:0; }
+    .op-help table { border-collapse:collapse; width:100%; margin:.4rem 0 .6rem; font-size:.87rem; }
+    .op-help th, .op-help td { border:1px solid #e5e7eb; padding:4px 7px; text-align:left; vertical-align:top; }
+    .op-help th { background:#f8fafc; }
+    .op-help ul, .op-help ol { margin:.3rem 0 .6rem; padding-left:1.3rem; }
+    .op-help .tip { background:#f1f5f9; border-left:4px solid #850c18; padding:.5rem .8rem; border-radius:6px; margin:.6rem 0; }
+    .op-help code { background:#f1f5f9; padding:0 4px; border-radius:4px; font-size:.85em; }
     .op-msg.err { color:#b91c1c; } .op-msg.ok { color:#15803d; }
   `;
   function injectCss() {
@@ -417,6 +431,100 @@
     setTimeout(() => { w.focus(); w.print(); }, 300);
   }
 
+
+  // ── Hjælp ─────────────────────────────────────────────────────────────────
+  const HELP_HTML = `
+    <h3>Kort fortalt</h3>
+    <p>Organisationsplanen bygges af to ting:</p>
+    <ol>
+      <li><b>Rækker</b> – selve skabelonen: hvilke sektioner og bokse planen har, og i hvilken rækkefølge. Rettes under <b>✏️ Rediger rækker</b>.</li>
+      <li><b>Placeringer</b> – hvor hver person står. Rettes på personkortet under fanen <b>Org. plan</b> (klik på et navn).</li>
+    </ol>
+    <p>Alt andet beregnes automatisk: titler, ikoner, farver, områdesøjler og stiplede linjer.</p>
+
+    <h3>Hvad kommer automatisk?</h3>
+    <table>
+      <tr><th>På planen</th><th>Kommer fra</th></tr>
+      <tr><td>Titel (fx "Servicetekniker")</td><td>Feltet <i>Jobtitel</i> i Entra ID. Rettes i Entra, ikke her.</td></tr>
+      <tr><td>Grønt person-ikon (Ledergruppe)</td><td>Medlem af gruppen <i>Alle - Ledelsen</i></td></tr>
+      <tr><td>Grøn stjerne (Arbejdsmiljørepræsentant)</td><td>Medlem af <i>alle_arbejdsmiljo@lcherrup.dk</i> eller "Arbejdsmiljø" i Entra-feltet <i>Employee type</i></td></tr>
+      <tr><td>Kasket i farve (produktgruppe)</td><td>"Produktgruppe (kasket)" på personens fane Org. plan</td></tr>
+      <tr><td>Områdesøjlerne ØST/VEST/NORD/MIDT</td><td>Starter ved første sektion, hvor nogen står i et område, og stopper efter den sidste række, hvor nogen står i området</td></tr>
+    </table>
+
+    <h3>1. Rækker (✏️ Rediger rækker)</h3>
+    <p>Hver linje i tabellen er én række (én boks) på planen. Rækker med samme <b>Sektion</b> samles i samme grå sektion.</p>
+    <table>
+      <tr><th>Felt</th><th>Betydning</th></tr>
+      <tr><td>Sektion</td><td>Navnet i det mørkegrå bånd, fx <i>Sales &amp; Marketing</i>. Skal staves ens på alle rækker i sektionen.</td></tr>
+      <tr><td>Sektion nr.</td><td>Sektionens plads på planen (1 øverst). Sæt samme tal på alle rækker i sektionen.</td></tr>
+      <tr><td>Række nr.</td><td>Rækkens plads inden for sektionen (1 øverst).</td></tr>
+      <tr><td>Tekst (venstre)</td><td>Fed tekst i venstre side, fx <i>Installation</i>. Må være tom.</td></tr>
+      <tr><td>Type</td><td><b>Grå boks</b> = mørkegrå boks · <b>Produktboks</b> = farvet boks med produktnavn til højre · <b>Ingen boks</b> = folk står direkte i områdesøjlerne (fx Teamleder Service)</td></tr>
+      <tr><td>Layout</td><td><b>Per område</b> = folk står under ØST/VEST/NORD/MIDT med stiplede skillelinjer · <b>Fri liste</b> = folk står bare på række ved siden af hinanden</td></tr>
+      <tr><td>Produktgruppe</td><td>Bestemmer farven på en produktboks (Milking = blå, Manure = brun, Feeding Calf = rød, Feeding Cow / Feed &amp; Barn = grøn, Consumables = orange)</td></tr>
+      <tr><td>Produkttekst</td><td>Linjen under produktnavnet, fx <i>Astronaut - Calm - Milktrolley</i></td></tr>
+    </table>
+    <div class="tip">En række kan ikke slettes, så længe der står personer på den. Flyt eller slet deres placeringer først.</div>
+
+    <h3>2. Placeringer (personkort → fanen Org. plan)</h3>
+    <p>Én person kan stå flere steder. Hver linje i tabellen er ét sted på planen.</p>
+    <table>
+      <tr><th>Felt</th><th>Betydning</th></tr>
+      <tr><td>Række</td><td>Hvilken række personen står i (vises som "Sektion › tekst/produkt").</td></tr>
+      <tr><td>Område</td><td><b>Øst/Vest/Nord/Midt</b> = i den søjle · <b>Venstre kolonne</b> = i venstre side under rækkens tekst (fx Teamleder Montage) · <b>Hele rækken</b> = ikke bundet til et område</td></tr>
+      <tr><td>Rolle</td><td><b>Sektionsleder</b> = vises i det mørkegrå sektionsbånd (fx Manager) · <b>Teamleder</b> / <b>Medarbejder</b> = vises i selve rækken</td></tr>
+      <tr><td>%</td><td>Vises efter navnet, fx "Bjarne Hansen (60%)". Tom = intet vises.</td></tr>
+      <tr><td>Ekstra linje</td><td>Lille tekst under navnet, fx "Calm og Consumable (50%)".</td></tr>
+    </table>
+    <p>Øverst på fanen findes også:</p>
+    <ul>
+      <li><b>Vis på org. plan</b> – fjern fluebenet for at skjule personen helt (placeringerne bevares).</li>
+      <li><b>Produktgruppe (kasket)</b> – giver den farvede kasket foran titlen.</li>
+    </ul>
+    <p>Husk at klikke <b>Gem</b> på den linje, du har rettet. Nye placeringer oprettes på den tomme linje nederst med <b>Tilføj</b>.</p>
+
+    <h3>Eksempler fra planen</h3>
+    <table>
+      <tr><th>Sådan ser det ud</th><th>Sådan sættes det op</th></tr>
+      <tr><td><b>LC Herrup</b>: Center Manager + COO i båndet, Working Board Member + HR i grå boks</td>
+          <td>Række: Sektion "LC Herrup", Type Grå boks, Layout Fri liste.<br>Flemming og Johan: Område Hele rækken, Rolle <b>Sektionsleder</b>.<br>Jens og Jannie: Område Hele rækken, Rolle Medarbejder.</td></tr>
+      <tr><td><b>Salgskonsulenter i Milking, Manure og Feeding Calf</b> med 60/20/20 %</td>
+          <td>Tre rækker i "Sales &amp; Marketing" med Type Produktboks, Layout Per område og hver sin produktgruppe.<br>Bjarne får tre placeringer: Område Vest, 60 / 20 / 20.</td></tr>
+      <tr><td><b>Manager i en sektion</b> (fx Johan i Sales &amp; Marketing)</td>
+          <td>En placering på en vilkårlig række i sektionen med Rolle <b>Sektionsleder</b>. Johan har derfor to placeringer: én i LC Herrup og én i Sales &amp; Marketing.</td></tr>
+      <tr><td><b>Installation</b>: Teamleder Montage i venstre side, montører i ØST/VEST, projektledere i NORD</td>
+          <td>Række med Tekst "Installation", Produktboks Milking, Per område.<br>Thomas: Område <b>Venstre kolonne</b>, Rolle Teamleder.<br>Montører: Øst eller Vest.</td></tr>
+      <tr><td><b>Teamleder Service</b> stående direkte i de tre søjler</td>
+          <td>Række i "Project &amp; Service" med Type <b>Ingen boks</b>, Per område. Hver teamleder: sit område, Rolle Teamleder.</td></tr>
+      <tr><td><b>Feed &amp; Barn</b>: syv serviceteknikere på række</td>
+          <td>Række med Tekst "Feed &amp; Barn", Produktboks Feed &amp; Barn, Layout <b>Fri liste</b>. Teknikerne: Område Hele rækken.</td></tr>
+    </table>
+
+    <h3>Gode at vide</h3>
+    <ul>
+      <li>I layoutet <i>Per område</i> samles personer med samme titel i samme felt under én titel (fx "Servicetekniker" med syv navne). I <i>Fri liste</i> står hver person for sig.</li>
+      <li>Den gule boks øverst på planen viser, hvem der endnu ikke har en placering. Klik på et navn for at åbne kortet.</li>
+      <li>Ændringer i Entra (titel, grupper) kan være op til 5 minutter om at slå igennem. Klik <b>🔄 Opdater</b> for at hente planen igen.</li>
+      <li><b>🖨️ Udskriv</b> åbner planen i et nyt vindue sat op til A3.</li>
+      <li>Kun <i>portal_admin</i> og <i>nyhedsredaktører</i> kan se planen og fanen Org. plan.</li>
+    </ul>`;
+
+  function openHelp() {
+    if ($("opHelpBg")) return;
+    const bg = document.createElement("div");
+    bg.className = "op-help-bg";
+    bg.id = "opHelpBg";
+    bg.innerHTML = `<div class="op-help" role="dialog" aria-modal="true" aria-labelledby="opHelpTitle">
+      <header><h2 id="opHelpTitle">Sådan virker organisationsplanen</h2><button type="button" aria-label="Luk">✕</button></header>
+      <div class="bd">${HELP_HTML}</div></div>`;
+    const close = () => { bg.remove(); document.removeEventListener("keydown", onKey); };
+    const onKey = e => { if (e.key === "Escape") close(); };
+    bg.addEventListener("click", e => { if (e.target === bg || e.target.closest("header button")) close(); });
+    document.addEventListener("keydown", onKey);
+    document.body.appendChild(bg);
+  }
+
   // ── Visning / fane på siden ───────────────────────────────────────────────
   function addPageTab() {
     const tabChart = $("tabChart");
@@ -439,6 +547,7 @@
         <button type="button" class="tab" id="opPrint">🖨️ Udskriv</button>
         <button type="button" class="tab" id="opEditRows">✏️ Rediger rækker</button>
         <button type="button" class="tab" id="opReload">🔄 Opdater</button>
+        <button type="button" class="tab" id="opHelp">❓ Hjælp</button>
         <span class="muted" id="opStatus"></span>
       </div><div id="orgPlanBody"></div>`;
     chartView.after(view);
@@ -461,6 +570,7 @@
     $("opPrint").onclick = () => { if (editRows) { editRows = false; renderPlan(); } printPlan(); };
     $("opEditRows").onclick = () => { editRows = !editRows; $("opEditRows").textContent = editRows ? "👁️ Vis plan" : "✏️ Rediger rækker"; renderPlan(); };
     $("opReload").onclick = () => showPlan(true);
+    $("opHelp").onclick = openHelp;
 
     view.addEventListener("click", e => {
       const a = e.target.closest("[data-uid]");
