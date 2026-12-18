@@ -83,7 +83,35 @@ async function dvToken() {
   return j.access_token;
 }
 
+// Virker også før kolonnen lch_typenavn er oprettet i Dataverse: fejler et kald
+// på den manglende kolonne, prøves det igen uden den.
+let typenavnMissing = false;
+function stripTypenavn(path, options) {
+  const col = T.typenavn;
+  const p = String(path).replace(new RegExp(`,${col}(?=[,&]|$)|${col},`, "g"), "");
+  let o = options;
+  if (options.body && typeof options.body === "object" && col in options.body) {
+    const { [col]: _drop, ...rest } = options.body;
+    o = { ...options, body: rest };
+  }
+  return [p, o];
+}
+
 async function dv(path, options = {}) {
+  if (typenavnMissing) [path, options] = stripTypenavn(path, options);
+  try {
+    return await dvRaw(path, options);
+  } catch (e) {
+    if (!typenavnMissing && String(e.message || "").includes(T.typenavn)) {
+      typenavnMissing = true;
+      [path, options] = stripTypenavn(path, options);
+      return dvRaw(path, options);
+    }
+    throw e;
+  }
+}
+
+async function dvRaw(path, options = {}) {
   const token = await dvToken();
   const base = `${process.env.DV_HerrupPortal_URL}/api/data/v9.2/`;
   const isBinary = options.binary !== undefined;
