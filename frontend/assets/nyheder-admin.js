@@ -1,7 +1,7 @@
 // assets/nyheder-admin.js – opret og ret nyheder (nyheder-admin.html)
 (function () {
   "use strict";
-  const { esc, fmtDate, TYPE_LABEL, parseVideo, userLine } = window.NewsCommon;
+  const { esc, fmtDate, typeBadge, parseVideo, userLine } = window.NewsCommon;
   const $ = id => document.getElementById(id);
 
   const DEFAULT_COLOR = "#FFD400";
@@ -94,7 +94,9 @@
   }
 
   function updateTypeUI() {
-    $("udlobRow").style.display = selectedType() === "tip" ? "none" : "";
+    const type = selectedType();
+    $("udlobRow").style.display = type === "tip" ? "none" : "";
+    $("typenavnRow").hidden = type !== "andet";
   }
 
   // Standarddatoer for nye nyheder: forsiden i 7 dage, fjernes helt efter 2 måneder
@@ -116,6 +118,7 @@
     currentId = it?.id || null;
     const type = it?.type || "nyhed";
     document.querySelectorAll('input[name="type"]').forEach(r => { r.checked = r.value === type; });
+    $("typenavn").value = it?.typenavn || "";
     $("overskrift").value = it?.overskrift || "";
     $("indhold").value = it?.indhold || "";
     setEditorHTML(it?.brodtekst || "");
@@ -183,7 +186,7 @@
       <button type="button" class="naItem${it.id === currentId ? " selected" : ""}${(it.status === "aktiv" || it.status === "afventer") && !it.udlobet ? "" : " inactive"}" data-id="${esc(it.id)}">
         <span class="naItemTitle">${esc(it.overskrift || it.indhold || "Uden overskrift")}</span>
         <span class="naItemMeta">
-          <span class="newsTypeBadge ${esc(it.type)}">${esc(TYPE_LABEL[it.type] || "Nyhed")}</span>
+          ${typeBadge(it.type, it.typenavn)}
           <span>${esc(fmtDate(it.createdon))}</span>
           ${it.status === "afventer" ? '<span class="naPendingDot">AFVENTER</span>' : ""}
           ${it.status === "afvist" ? "<span>· Afvist</span>" : ""}
@@ -249,6 +252,8 @@
     const indhold = $("indhold").value.trim();
     if (!overskrift) { msg("Skriv en overskrift", "err"); $("overskrift").focus(); return; }
     if (!indhold) { msg("Skriv en kort besked", "err"); $("indhold").focus(); return; }
+    const typenavn = $("typenavn").value.trim();
+    if (selectedType() === "andet" && !typenavn) { msg("Skriv et navn til typen (fx Juleafslutning)", "err"); $("typenavn").focus(); return; }
     const udlob = selectedType() === "tip" ? "" : $("udlobsdato").value;
     const slut = $("slutdato").value;
     if (udlob && slut && udlob > slut) {
@@ -263,6 +268,7 @@
       const v = $("videourl").value.trim();
       const payload = {
         type: selectedType(),
+        typenavn: selectedType() === "andet" ? typenavn : "",
         overskrift,
         indhold,
         brodtekst,
@@ -373,7 +379,7 @@
       onChange: () => { dirty = true; }
     });
 
-    ["overskrift", "indhold", "udlobsdato", "slutdato", "bannertekst", "bannerSlut", "bannerMax"].forEach(id =>
+    ["overskrift", "typenavn", "indhold", "udlobsdato", "slutdato", "bannertekst", "bannerSlut", "bannerMax"].forEach(id =>
       $(id).addEventListener("input", () => { dirty = true; }));
     ["aktiv", "bannerTile", "bannerNavbar", "bannercolor"].forEach(id =>
       $(id).addEventListener("change", () => { dirty = true; }));
@@ -402,7 +408,10 @@
     $("bannertekst").addEventListener("input", updateBannerUI);
     $("bannercolor").addEventListener("input", updateBannerUI);
     videoField = NewsCommon.wireVideoField({ input: $("videourl"), preview: $("videoPreview"), onChange: () => { dirty = true; } });
-    document.querySelectorAll('input[name="type"]').forEach(r => r.addEventListener("change", () => { dirty = true; updateTypeUI(); }));
+    document.querySelectorAll('input[name="type"]').forEach(r => r.addEventListener("change", () => {
+      dirty = true; updateTypeUI();
+      if (selectedType() === "andet" && !$("typenavn").value.trim()) $("typenavn").focus();
+    }));
     document.querySelectorAll(".naPreset").forEach(b => b.addEventListener("click", () => {
       $("bannertekst").value = b.dataset.text; dirty = true; updateBannerUI();
     }));

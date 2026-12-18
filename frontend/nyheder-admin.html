@@ -37,6 +37,8 @@
   .naGroupWait .naGroupHead{color:#92400e}
   .naGroupHint{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:600;background:#f59e0b;color:#fff;border-radius:999px;padding:1px 8px}
   .naGroupEmpty{padding:.3rem .5rem .5rem;font-size:.85rem}
+  .naTypeName{margin-top:10px;max-width:360px}
+  .newsTypeBadge.andet{background:#ede9fe;color:#5b21b6}
 </style>
 </head>
 <body class="adminPage">
@@ -107,6 +109,11 @@
               <label><input type="radio" name="type" value="nyhed" checked> <span>📢 <strong>Nyhed</strong><small>Almindelig nyhed til alle</small></span></label>
               <label><input type="radio" name="type" value="olkassemode"> <span>🍺 <strong>Ølkassemøde</strong><small>Referat og video fra mødet</small></span></label>
               <label><input type="radio" name="type" value="tip"> <span>💡 <strong>Tip</strong><small>Et godt råd på forsiden</small></span></label>
+              <label><input type="radio" name="type" value="andet"> <span>✏️ <strong>Andet</strong><small>Skriv selv, hvad slags opslag det er</small></span></label>
+            </div>
+            <div class="naTypeName" id="typenavnRow" hidden>
+              <label for="typenavn">Navn på typen</label>
+              <input id="typenavn" class="field" maxlength="100" placeholder="Fx Juleafslutning" />
             </div>
           </div>
 
@@ -255,9 +262,9 @@
 
 <script src="/assets/vendor/quill.js"></script>
 <script src="/assets/newsEditor.js?v=20260925-1"></script>
-<script src="/assets/newsCommon.js?v=20261006-1"></script>
+<script src="/assets/newsCommon.js?v=20261218-1"></script>
 <script src="/assets/newsTicker.js?v=20260925-2"></script>
-<script src="/assets/nyheder-admin.js?v=20261006-4"></script>
+<script src="/assets/nyheder-admin.js?v=20261218-1"></script>
   <!-- Brugsstatistik: sidevisning til statistik.html -->
   <script src="/assets/track.js" defer></script>
 </body>

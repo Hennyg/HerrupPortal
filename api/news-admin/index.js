@@ -33,7 +33,10 @@ function normColor(v) {
 
 function buildPayload(b, user) {
   const type = String(b.type || "").toLowerCase();
-  if (!(type in N.VALG)) throw bad("Ukendt type");
+  if (!(type in N.VALG) && type !== "andet") throw bad("Ukendt type");
+  // "Andet" = egen type med eget navn. Gemmes som Nyhed + navnet i lch_typenavn.
+  const typenavn = type === "andet" ? String(b.typenavn || "").trim().slice(0, 100) : "";
+  if (type === "andet" && !typenavn) throw bad("Skriv et navn til typen");
   const overskrift = String(b.overskrift || "").trim();
   const indhold = String(b.indhold || "").trim();
   if (!overskrift) throw bad("Overskrift må ikke være tom");
@@ -57,7 +60,8 @@ function buildPayload(b, user) {
   }
 
   return {
-    [T.valg]: N.VALG[type],
+    [T.valg]: N.VALG[type === "andet" ? "nyhed" : type],
+    [T.typenavn]: typenavn || null,
     [T.overskrift]: overskrift,
     [T.indhold]: indhold,
     [T.brodtekst]: cleanHtml(b.brodtekst),

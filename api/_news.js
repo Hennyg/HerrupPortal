@@ -23,7 +23,8 @@ const T = {
   // Hvem må se NYHEDEN (og dermed også dens bjælke): "alle", "test" eller "mig:<mail>".
   // Kolonnen hedder "banner_visning" af historiske grunde.
   bannerVisning:"cr175_lch_banner_visning",
-  indsender:    "cr175_lch_indsender"       // "Navn <mail>" når en medarbejder har indsendt
+  indsender:    "cr175_lch_indsender",      // "Navn <mail>" når en medarbejder har indsendt
+  typenavn:     "cr175_lch_typenavn"        // egen type ("Andet"), fx "Juleafslutning". Tom = brug valg
 };
 const VALG = { nyhed: 245500000, tip: 245500001, olkassemode: 245500002 };
 const VALG_NAME = { 245500000: "nyhed", 245500001: "tip", 245500002: "olkassemode" };
@@ -409,9 +410,11 @@ const STATUS_TEXT = { aktiv: "Ja", inaktiv: "Nej", afventer: "Afventer", afvist:
 
 function mapRow(row, { withBody = false } = {}) {
   const body = row[T.brodtekst] || "";
+  const typenavn = String(row[T.typenavn] || "").trim();
   const out = {
     id: row[TIP_ID],
-    type: VALG_NAME[row[T.valg]] || "nyhed",
+    type: typenavn ? "andet" : (VALG_NAME[row[T.valg]] || "nyhed"),
+    typenavn,
     overskrift: row[T.overskrift] || "",
     indhold: row[T.indhold] || "",
     hasBody: !!String(body).replace(/<[^>]*>/g, "").trim() || /<img/i.test(body),
@@ -440,7 +443,7 @@ function mapRow(row, { withBody = false } = {}) {
 }
 
 const LIST_COLS = [TIP_ID, T.overskrift, T.indhold, T.valg, T.udlobsdato, T.slutdato, T.aktiv, T.videourl,
-  T.bannertekst, T.bannercolor, T.bannerTile, T.bannerNavbar, T.bannerSlut, T.bannerMax, T.bannerVisning, T.indsender, "createdon", "modifiedon"];
+  T.bannertekst, T.bannercolor, T.bannerTile, T.bannerNavbar, T.bannerSlut, T.bannerMax, T.bannerVisning, T.indsender, T.typenavn, "createdon", "modifiedon"];
 
 module.exports = {
   TIP_SET, TIP_ID, T, VALG, VALG_NAME, IMG_ID, I, EDITOR_ROLES, LIST_COLS,

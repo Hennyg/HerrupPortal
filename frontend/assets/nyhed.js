@@ -73,7 +73,7 @@
     window.HerrupTicker?.load();
 
     document.title = `${it.overskrift || "Nyhed"} – Herrup Portalen`;
-    $("meta").innerHTML = `${typeBadge(it.type)}<span>${esc(fmtDate(it.createdon))}</span>` +
+    $("meta").innerHTML = `${typeBadge(it.type, it.typenavn)}<span>${esc(fmtDate(it.createdon))}</span>` +
       (it.modifiedon && Math.abs(new Date(it.modifiedon) - new Date(it.createdon)) > 3600000
         ? `<span>Opdateret ${esc(fmtDate(it.modifiedon))}</span>` : "");
     $("title").textContent = it.overskrift || "Nyhed";

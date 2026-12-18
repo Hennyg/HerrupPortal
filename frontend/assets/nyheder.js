@@ -24,7 +24,7 @@
 
     $("grid").innerHTML = list.map((it, i) => `
       <a class="newsCard${i === 0 && !q ? " featured" : ""}" href="/nyhed.html?id=${encodeURIComponent(it.id)}">
-        <div class="newsMeta">${typeBadge(it.type)}<span>${esc(fmtDate(it.createdon))}</span>${it.banner?.active ? `<span class="naBannerDot">${esc(it.banner.tekst)}</span>` : ""}</div>
+        <div class="newsMeta">${typeBadge(it.type, it.typenavn)}<span>${esc(fmtDate(it.createdon))}</span>${it.banner?.active ? `<span class="naBannerDot">${esc(it.banner.tekst)}</span>` : ""}</div>
         <h3>${esc(it.overskrift || "Uden overskrift")}</h3>
         <div class="newsCardText">${esc(it.indhold)}</div>
         <div class="newsCardFoot">
@@ -78,6 +78,3 @@
 
   init();
 })();
-
-
-

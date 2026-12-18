@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  const TYPE_LABEL = { nyhed: "Nyhed", olkassemode: "Ølkassemøde", tip: "Tip" };
+  const TYPE_LABEL = { nyhed: "Nyhed", olkassemode: "Ølkassemøde", tip: "Tip", andet: "Andet" };
   const EDITOR_ROLES = ["portal_hp_nyheder", "portal_hp_nyheder_redaktør", "portal_hp_nyheder_redaktor", "portal_admin", "portal_herrup_portal_admin"];
 
   function esc(s) {
@@ -16,8 +16,10 @@
     return new Date(d).toLocaleString("da-DK", opts);
   }
 
-  function typeBadge(type) {
-    return `<span class="newsTypeBadge ${esc(type)}">${esc(TYPE_LABEL[type] || "Nyhed")}</span>`;
+  // typenavn = eget navn, når typen er "andet" (fx "Juleafslutning")
+  function typeBadge(type, typenavn) {
+    const label = type === "andet" && typenavn ? typenavn : (TYPE_LABEL[type] || "Nyhed");
+    return `<span class="newsTypeBadge ${esc(type)}">${esc(label)}</span>`;
   }
 
   // Roller fra login (kun til at vise/skjule knapper – API'et tjekker selv)
