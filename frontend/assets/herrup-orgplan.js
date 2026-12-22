@@ -164,9 +164,10 @@
 
   // ── CSS ───────────────────────────────────────────────────────────────────
   const CSS = `
-    /* Siden er låst til skærmhøjden, så planen skal selv kunne rulle (som Afdelingsoversigt) */
-    #orgPlanView { display:none; flex:1; min-height:0; overflow:auto; padding-bottom:1rem; }
-    .op-toolbar { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; margin-bottom:1rem; }
+    /* Siden er låst til skærmhøjden, så planen ruller selv. Knapperne ligger uden for rullefeltet */
+    #orgPlanView { display:none; flex-direction:column; flex:1; min-height:0; overflow:hidden; }
+    #orgPlanBody { flex:1; min-height:0; overflow:auto; }
+    .op-toolbar { flex-shrink:0; display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; margin-bottom:1rem; }
     .op-toolbar .muted { color:#6b7280; font-size:.9rem; }
     .op-grid { display:grid; grid-template-columns: 300px repeat(4, minmax(130px,1fr)) 210px; column-gap:12px; row-gap:10px;
       position:relative; min-width:1100px; font-family: "Ubuntu Condensed", "Arial Narrow", Arial, sans-serif; font-size:13px; color:#222; }
@@ -609,7 +610,7 @@
       if (tab === "orgplan") {
         ["listView", "orgView", "chartView"].forEach(id => { const el = $(id); if (el) el.style.display = "none"; });
         ["tabList", "tabOrg", "tabChart"].forEach(id => $(id)?.classList.remove("active"));
-        view.style.display = "block";
+        view.style.display = "flex";
         btn.classList.add("active");
         showPlan(false);
         return;
@@ -749,7 +750,7 @@
 
   // Planen bag kortet skal følge med, når kortet gemmes (ikke midt i "Rediger rækker")
   function refreshPlan() {
-    if (!editRows && $("orgPlanView")?.style.display === "block") renderPlan();
+    if (!editRows && $("orgPlanView")?.style.display === "flex") renderPlan();
   }
 
   async function savePerson(btn) {
