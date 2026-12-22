@@ -164,10 +164,10 @@
 
   // ── CSS ───────────────────────────────────────────────────────────────────
   const CSS = `
-    #orgPlanView { display:none; }
+    /* Siden er låst til skærmhøjden, så planen skal selv kunne rulle (som Afdelingsoversigt) */
+    #orgPlanView { display:none; flex:1; min-height:0; overflow:auto; padding-bottom:1rem; }
     .op-toolbar { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; margin-bottom:1rem; }
     .op-toolbar .muted { color:#6b7280; font-size:.9rem; }
-    .op-wrap { overflow-x:auto; }
     .op-grid { display:grid; grid-template-columns: 300px repeat(4, minmax(130px,1fr)) 210px; column-gap:12px; row-gap:10px;
       position:relative; min-width:1100px; font-family: "Ubuntu Condensed", "Arial Narrow", Arial, sans-serif; font-size:13px; color:#222; }
     .op-areahead { text-align:center; font-weight:700; font-size:20px; line-height:1.1; align-self:end; padding-bottom:4px; font-family:Arial, sans-serif; z-index:5; }
