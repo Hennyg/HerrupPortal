@@ -28,7 +28,7 @@
   // Standard for produktrækker, der oprettes fra personkortet: [produktnøgle, produkttekst]
   const PRODUCT_ROWS = [
     ["milking", "Astronaut"], ["manure", "Discovery - Collector - Sphere"], ["feedingcalf", "Calm - Milktrolley"],
-    ["feedingcow", "Vector - Juno - Exos"], ["consumables", "Meteor"], ["feedbarn", ""]
+    ["feedingcow", "Vector - Juno - Exos"], ["consumables", "Meteor"], ["feedbarn", "Discovery - Collector - Juno - Vector - Exos - Sphere"]
   ];
 
   let allowed = false;
@@ -150,14 +150,22 @@
 
   // Finder produktrækken i samme sektion – eller opretter den
   async function productRow(baseRow, produkt) {
-    const hit = sortedRows().find(r => r.sektion === baseRow.sektion && r.produktgruppe === produkt && !r.rowtext && rowTypeKey(r) === "product");
+    const pk = productKey(optLabel("rowProdukt", produkt));
+    const sec = sortedRows().filter(r => r.sektion === baseRow.sektion);
+    const same = sec.filter(r => r.produktgruppe === produkt && rowTypeKey(r) === "product");
+    // En række med anden tekst til venstre (fx Installation) er ikke selve produktrækken,
+    // men en række, der hedder det samme som produktet (Feed & Barn), er
+    const hit = same.find(r => !r.rowtext) || same.find(r => pk && productKey(r.rowtext) === pk);
     if (hit) return hit.id;
     const opt = (set, re) => (data.options[set]?.options || []).find(o => re.test(low(o.label)))?.value ?? null;
-    const nr = PRODUCT_ROWS.findIndex(([k]) => k === productKey(optLabel("rowProdukt", produkt)));
+    const barn = pk === "feedbarn";   // Feed & Barn: tekst til venstre og folk på én linje
+    const std = PRODUCT_ROWS.findIndex(([k]) => k === pk);
+    const optaget = sec.filter(r => rowTypeKey(r) !== "grey" || r.rowtext).map(r => r.rowOrder ?? 0);
+    const nr = std >= 0 && !optaget.includes(std + 1) ? std + 1 : Math.max(0, ...sec.map(r => r.rowOrder ?? 0)) + 1;
     const r = await api("/row", "POST", {
-      sektion: baseRow.sektion, sektionOrder: baseRow.sektionOrder, rowOrder: nr < 0 ? null : nr + 1, rowtext: null,
-      rowtype: opt("rowtype", /produkt|product|farve/), layout: opt("layout", /omr|area/),
-      produktgruppe: produkt, produkttekst: PRODUCT_ROWS[nr]?.[1] || null
+      sektion: baseRow.sektion, sektionOrder: baseRow.sektionOrder, rowOrder: nr, rowtext: barn ? "Feed & Barn" : null,
+      rowtype: opt("rowtype", /produkt|product|farve/), layout: opt("layout", barn ? /fri|liste|free/ : /omr|area/),
+      produktgruppe: produkt, produkttekst: PRODUCT_ROWS[std]?.[1] || null
     });
     return r.id;
   }
@@ -188,11 +196,11 @@
     .op-label { z-index:5; padding:6px 0 6px 16px; align-self:center; font-family:Arial, sans-serif; }
     .op-label .rt { font-weight:700; font-size:14px; }
     .op-label .left { margin:6px 0 0 70px; }
-    .op-box { z-index:4; display:grid; grid-template-columns:subgrid; border:3px solid #222; border-radius:14px; padding:6px 0; min-height:52px; align-items:center; }
+    .op-box { z-index:4; display:grid; grid-template-columns:subgrid; border:3px solid #222; border-radius:14px; padding:6px 0; min-height:52px; align-items:stretch; }
     .op-box.grey { background:#8a8888; border-color:#262626; }
-    .op-cell { z-index:5; text-align:center; padding:4px 4px; display:flex; flex-direction:column; gap:6px; align-items:center; justify-content:center; height:100%; box-sizing:border-box; }
+    .op-cell { z-index:5; text-align:center; padding:4px 4px; display:flex; flex-direction:column; gap:6px; align-items:center; justify-content:flex-start; box-sizing:border-box; }  /* alle områder starter på første linje */
     .op-box.area.full .op-cell.a { border-left:2px dashed rgba(0,0,0,.35); border-right:2px dashed rgba(0,0,0,.35); }
-    .op-cell.op-free { flex-direction:row; }
+    .op-cell.op-free { flex-direction:row; align-items:flex-start; }
     .op-free { display:flex; flex-wrap:wrap; gap:6px 22px; align-items:flex-start; justify-content:flex-start; padding:2px 18px; }
     .op-free.center { justify-content:space-around; }
     .op-prod { padding:0 10px 0 4px; display:flex; gap:8px; align-items:center; font-family:Arial, sans-serif; }
@@ -204,7 +212,7 @@
     .op-p .n:hover, .op-sechead-c .ld:hover b { text-decoration:underline; }
     .op-p .x { font-size:12px; }
     .op-ico { width:18px; height:18px; flex:0 0 auto; }
-    .op-cap { width:28px; height:20px; transform:rotate(-14deg); vertical-align:-4px; }
+    .op-cap { width:28px; height:20px; transform:rotate(-14deg); vertical-align:-4px; margin:-3px 0; }
     .op-amr { width:16px; height:16px; vertical-align:-3px; margin-left:3px; }
     .op-legend { display:grid; grid-template-columns: auto auto; gap:6px 60px; justify-content:start; margin:28px 0 8px 10px; font-family:Arial, sans-serif; font-size:13px; }
     .op-legend div { display:flex; align-items:center; gap:10px; }
@@ -348,6 +356,8 @@
       }
       const secStart = line;
       const usedHere = new Set();
+      // Områder i brug i sektionen – stiplede linjer vises i rækker, der bruger dem alle
+      const secAreas = AREAS.filter(a => s.rows.some(r => (byRow.get(r.id) || []).some(p => p.ak === a.key && p.rk !== "head")));
       const heads = [];
       s.rows.forEach(r => (byRow.get(r.id) || []).filter(p => p.rk === "head").forEach(p => heads.push(p)));
       const headLine = line++;
@@ -370,7 +380,7 @@
         for (const p of inner) if (lastLine[p.ak] !== undefined) usedHere.add(p.ak);
 
         const pk = productKey(optLabel("rowProdukt", r.produktgruppe));
-        const full = AREAS.every(a => inner.some(p => p.ak === a.key)) ? " full" : "";
+        const full = secAreas.length > 1 && secAreas.every(a => inner.some(p => p.ak === a.key)) ? " full" : "";
         const P = type === "product" ? (PRODUCTS[pk] || PRODUCTS.milking) : null;
         let cells = "";
         if (layout === "free" || inner.every(p => p.ak === "all")) {
@@ -378,7 +388,7 @@
         } else {
           AREAS.forEach((a, i) => {
             const inA = inner.filter(p => p.ak === a.key);
-            cells += `<div class="op-cell a" style="grid-column:${i + 1}">${peopleHtml(inA)}</div>`;
+            cells += `<div class="op-cell${secAreas.includes(a) ? " a" : ""}" style="grid-column:${i + 1}">${peopleHtml(inA)}</div>`;
           });
           const all = inner.filter(p => p.ak === "all");
           if (all.length) cells += `<div class="op-cell op-free" style="grid-column:1/5">${peopleHtml(all, { group: false })}</div>`;
@@ -513,7 +523,7 @@
       <tr><td>Række nr.</td><td>Rækkens plads inden for sektionen (1 øverst).</td></tr>
       <tr><td>Tekst (venstre)</td><td>Fed tekst i venstre side, fx <i>Installation</i>. Må være tom.</td></tr>
       <tr><td>Type</td><td><b>Grå boks</b> = mørkegrå boks · <b>Produktboks</b> = farvet boks med produktnavn til højre · <b>Ingen boks</b> = folk står direkte i områdesøjlerne (fx Teamleder Service)</td></tr>
-      <tr><td>Layout</td><td><b>Per område</b> = folk står under ØST/VEST/NORD/MIDT (stiplede skillelinjer, når alle fire områder er i brug) · <b>Fri liste</b> = folk står bare på række ved siden af hinanden</td></tr>
+      <tr><td>Layout</td><td><b>Per område</b> = folk står under ØST/VEST/NORD/MIDT (stiplede skillelinjer i rækker, der bruger alle sektionens områder) · <b>Fri liste</b> = folk står bare på række ved siden af hinanden</td></tr>
       <tr><td>Produktgruppe</td><td>Bestemmer farven på en produktboks (Milking = blå, Manure = brun, Feeding Calf = rød, Feeding Cow / Feed &amp; Barn = grøn, Consumables = orange)</td></tr>
       <tr><td>Produkttekst</td><td>Linjen under produktnavnet, fx <i>Astronaut - Calm - Milktrolley</i></td></tr>
     </table>
