@@ -6,7 +6,7 @@
 
   let contacts = [];
   let current = null;       // den valgte kontakt, som den er gemt
-  let mailRyddet = false;   // mailfeltet tømmes kun én gang, når "Gem som ny" bliver aktuel
+  let nyTilstand = false;   // "Gem som ny" er aktiv – mail og visningsnavn er tømt én gang
   let busy = false;
 
   const status = (t, type) => KT.msg($("status"), t, type);
@@ -15,7 +15,7 @@
   function fill(m) {
     for (const f of INPUTS) $(f).value = m?.[f] || "";
     $("firmanavn").classList.remove("err");
-    mailRyddet = false;
+    nyTilstand = false;
     refresh();
   }
 
@@ -27,12 +27,17 @@
   function refresh() {
     const ny = erNyPerson();
     $("btnSave").textContent = ny ? "Gem som ny kontakt" : "Gem";
-    if (ny && !mailRyddet && current.email && txt($("email").value).toLowerCase() === current.email.toLowerCase()) {
-      $("email").value = "";
-      mailRyddet = true;
-      status("E-mail er tømt, så du kan skrive en ny. Lader du den være tom, bruges automatisk en nix-mail.");
+    if (ny && !nyTilstand) {
+      // Kun felter, der stadig har den gamle kontakts værdi, tømmes
+      const tomt = ["email", "displayName"].filter(f => current[f] && txt($(f).value).toLowerCase() === current[f].toLowerCase());
+      tomt.forEach(f => { $(f).value = ""; });
+      if (tomt.length) status("Ny kontakt: Visningsnavn dannes automatisk, og e-mail er tømt, så du kan skrive en ny. Lader du e-mail være tom, bruges en nix-mail.");
+    } else if (!ny && nyTilstand && current) {
+      // Ændringen er fortrudt: sæt den gamle kontakts værdier tilbage, så Gem ikke giver den en nix-mail
+      ["email", "displayName"].forEach(f => { if (!txt($(f).value)) $(f).value = current[f]; });
+      status("");
     }
-    if (!ny) mailRyddet = false;
+    nyTilstand = ny;
     $("displayName").placeholder = KT.displayName(read()) || "Dannes automatisk";
     $("swap12").disabled = !$("adr1").value && !$("adr2").value;
     $("swap23").disabled = !$("adr2").value && !$("adr3").value;
@@ -97,7 +102,6 @@
       $("omraade").focus();
       return status("Ikke gemt – udfyld Område og prøv igen.", "err");
     }
-    if (ny) m.displayName = "";
     const gammel = !ny && current?.email;
     return run("Gemmer…", async () => {
       const r = await KT.save(m, { id: ny ? null : current?.id });
