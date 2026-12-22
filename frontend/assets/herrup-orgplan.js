@@ -190,7 +190,7 @@
     .op-box { z-index:4; display:grid; grid-template-columns:subgrid; border:3px solid #222; border-radius:14px; padding:6px 0; min-height:52px; align-items:center; }
     .op-box.grey { background:#8a8888; border-color:#262626; }
     .op-cell { z-index:5; text-align:center; padding:4px 4px; display:flex; flex-direction:column; gap:6px; align-items:center; justify-content:center; height:100%; box-sizing:border-box; }
-    .op-box.area .op-cell.a { border-left:2px dashed rgba(0,0,0,.35); border-right:2px dashed rgba(0,0,0,.35); }
+    .op-box.area.full .op-cell.a { border-left:2px dashed rgba(0,0,0,.35); border-right:2px dashed rgba(0,0,0,.35); }
     .op-cell.op-free { flex-direction:row; }
     .op-free { display:flex; flex-wrap:wrap; gap:6px 22px; align-items:flex-start; justify-content:flex-start; padding:2px 18px; }
     .op-free.center { justify-content:space-around; }
@@ -203,6 +203,7 @@
     .op-p .n:hover, .op-sechead-c .ld:hover b { text-decoration:underline; }
     .op-p .x { font-size:12px; }
     .op-ico { width:18px; height:18px; flex:0 0 auto; }
+    .op-cap { width:28px; height:20px; transform:rotate(-14deg); vertical-align:-4px; }
     .op-amr { width:16px; height:16px; vertical-align:-3px; margin-left:3px; }
     .op-legend { display:grid; grid-template-columns: auto auto; gap:6px 60px; justify-content:start; margin:28px 0 8px 10px; font-family:Arial, sans-serif; font-size:13px; }
     .op-legend div { display:flex; align-items:center; gap:10px; }
@@ -251,17 +252,18 @@
   // ── Ikoner ────────────────────────────────────────────────────────────────
   const icoPerson = (c = "#4d6b2f") => `<svg class="op-ico" viewBox="0 0 24 24"><circle cx="12" cy="7" r="5" fill="${c}"/><path d="M2 23c0-6 4.5-9 10-9s10 3 10 9z" fill="${c}"/></svg>`;
   const icoAmr = () => `<svg class="op-amr" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11.5" fill="#22a33a"/><path d="M12 4.2l2.1 5h5.2l-4.2 3.2 1.6 5.1L12 14.4l-4.7 3.1 1.6-5.1-4.2-3.2h5.2z" fill="#fff"/></svg>`;
-  const icoCap = c => `<svg class="op-ico" viewBox="0 0 32 22"><path d="M2 18C2 8 8 2 16 2c6 0 10 4 11 10l4 1c-2 3-6 4-10 4H4z" fill="${c}"/><path d="M8 4c2 4 2 10 1 14M15 2.5c1 5 1 10 0 15" stroke="#fff" stroke-width="1.4" fill="none" opacity=".7"/></svg>`;
+  const icoCap = c => `<svg class="op-ico op-cap" viewBox="0 0 32 22"><path d="M2 18C2 8 8 2 16 2c6 0 10 4 11 10l4 1c-2 3-6 4-10 4H4z" fill="${c}"/><path d="M8 4c2 4 2 10 1 14M15 2.5c1 5 1 10 0 15" stroke="#fff" stroke-width="1.4" fill="none" opacity=".7"/></svg>`;
 
   function personFlags(u) {
     const id = u?.id;
     const isLed = !!(id && data?.ledelse?.includes(id));
     const amrTxt = String(u?.employeeType || "");
     const isAmr = !!(id && data?.amr?.includes(id)) || /arbejdsmilj|\(AM[RL]\)/i.test(amrTxt);
-    const pg = data?.people?.[mailOf(u)]?.produktgruppe;
-    const pk = productKey(optLabel("medProdukt", pg));
-    return { isLed, isAmr, cap: pk ? PRODUCTS[pk].cap : "" };
+    return { isLed, isAmr };
   }
+
+  // Titlen på planen: Entra-titlen uden tilføjelsen efter " / " ("Salgskonsulent / Øst" → "Salgskonsulent")
+  const planTitle = u => String(u?.jobTitle || "").split(/\s+\/\s+/)[0].trim();
 
   // ── Plan ──────────────────────────────────────────────────────────────────
   function visiblePlacements() {
@@ -273,28 +275,42 @@
       if (!u) continue;
       out.push({ ...p, user: u, ak: areaKey(p.area), rk: rolleKey(p.rolle) });
     }
-    return out.sort((a, b) =>
+    out.sort((a, b) =>
       ((a.sortering ?? 9999) - (b.sortering ?? 9999)) ||
       String(a.user.jobTitle || "").localeCompare(String(b.user.jobTitle || ""), "da") ||
       String(a.user.displayName).localeCompare(String(b.user.displayName), "da"));
+
+    // Kasketten vises ét sted pr. person: i rækken med samme produkt som kasketten,
+    // ellers ved personens første placering. En teamlederplads går forud.
+    const order = new Map(sortedRows().map((r, i) => [r.id, { i, pk: productKey(optLabel("rowProdukt", r.produktgruppe)) }]));
+    const best = new Map();
+    for (const p of out) {
+      const pk = productKey(optLabel("medProdukt", data.people?.[p.mail]?.produktgruppe));
+      if (!pk || p.rk === "head") continue;
+      const row = order.get(p.rowId);
+      const score = (row?.pk === pk ? 0 : 10000) + (row?.i ?? 999) * 2 + (p.rk === "team" ? 0 : 1);
+      if (!best.has(p.mail) || score < best.get(p.mail).score) best.set(p.mail, { score, p, pk });
+    }
+    for (const { p, pk } of best.values()) p.cap = PRODUCTS[pk].cap;
+    return out;
   }
 
-  function nameLine(p) {
+  function nameLine(p, i) {
     const f = personFlags(p.user);
-    return `<div class="n" data-uid="${esc(p.user.id)}">${esc(p.user.displayName)}${p.procent ? ` (${p.procent}%)` : ""}${f.isAmr ? icoAmr() : ""}</div>` +
+    return `<div class="n" data-uid="${esc(p.user.id)}">${i && p.cap ? icoCap(p.cap) + " " : ""}${esc(p.user.displayName)}${p.procent ? ` (${p.procent}%)` : ""}${f.isAmr ? icoAmr() : ""}</div>` +
       (p.ekstra ? `<div class="x">${esc(p.ekstra)}</div>` : "");
   }
   // Personer i samme felt med samme titel samles under én titel
   function peopleHtml(list, { group = true } = {}) {
     const groups = [];
     for (const p of list) {
-      const t = p.user.jobTitle || "";
+      const t = planTitle(p.user);
       const g = group ? groups.find(x => x.t === t) : null;
       g ? g.items.push(p) : groups.push({ t, items: [p] });
     }
     return groups.map(g => {
       const f = personFlags(g.items[0].user);
-      const ico = (f.cap ? icoCap(f.cap) : "") + (f.isLed ? icoPerson() : "");
+      const ico = (g.items[0].cap ? icoCap(g.items[0].cap) : "") + (f.isLed ? icoPerson() : "");
       return `<div class="op-p"><div class="t">${ico}${esc(g.t)}</div>${g.items.map(nameLine).join("")}</div>`;
     }).join("");
   }
@@ -330,13 +346,14 @@
         laneStart = ++line;
       }
       const secStart = line;
+      const usedHere = new Set();
       const heads = [];
       s.rows.forEach(r => (byRow.get(r.id) || []).filter(p => p.rk === "head").forEach(p => heads.push(p)));
       const headLine = line++;
       items.push(`<div class="op-sechead" style="grid-row:${headLine};grid-column:1/-1"></div>`);
       items.push(`<div class="op-sechead-c${laneStart ? " lanes" : ""}" style="grid-row:${headLine};grid-column:${laneStart ? "1" : "1/-1"}">
         <span class="nm">${esc(s.name)}</span>
-        <div class="lds">${heads.map(p => { const f = personFlags(p.user); return `<span class="ld" data-uid="${esc(p.user.id)}">${f.isLed ? icoPerson("#4d6b2f") : ""}<span><b>${esc(p.user.jobTitle || "")}</b>${esc(p.user.displayName)}${p.procent ? ` (${p.procent}%)` : ""}${f.isAmr ? icoAmr() : ""}</span></span>`; }).join("")}</div>
+        <div class="lds">${heads.map(p => { const f = personFlags(p.user); return `<span class="ld" data-uid="${esc(p.user.id)}">${f.isLed ? icoPerson("#4d6b2f") : ""}<span><b>${esc(planTitle(p.user))}</b>${esc(p.user.displayName)}${p.procent ? ` (${p.procent}%)` : ""}${f.isAmr ? icoAmr() : ""}</span></span>`; }).join("")}</div>
       </div>`);
 
       for (const r of s.rows) {
@@ -349,9 +366,10 @@
         const L = line++;
 
         items.push(`<div class="op-label" style="grid-row:${L};grid-column:1">${r.rowtext ? `<div class="rt">${esc(r.rowtext)}</div>` : ""}${left.length ? `<div class="left">${peopleHtml(left)}</div>` : ""}</div>`);
-        for (const p of inner) if (lastLine[p.ak] !== undefined) lastLine[p.ak] = Math.max(lastLine[p.ak], L);
+        for (const p of inner) if (lastLine[p.ak] !== undefined) usedHere.add(p.ak);
 
         const pk = productKey(optLabel("rowProdukt", r.produktgruppe));
+        const full = AREAS.every(a => inner.some(p => p.ak === a.key)) ? " full" : "";
         const P = type === "product" ? (PRODUCTS[pk] || PRODUCTS.milking) : null;
         let cells = "";
         if (layout === "free" || inner.every(p => p.ak === "all")) {
@@ -369,12 +387,14 @@
           // Ingen boks: personerne står direkte i områdesøjlerne
           items.push(`<div class="op-box" style="grid-row:${L};grid-column:2/6;border:0;background:none">${cells}</div>`);
         } else if (P) {
-          items.push(`<div class="op-box ${layout}" style="grid-row:${L};grid-column:2/7;background:${P.bg};border-color:${P.border}">${cells}
+          items.push(`<div class="op-box ${layout}${full}" style="grid-row:${L};grid-column:2/7;background:${P.bg};border-color:${P.border}">${cells}
             <div class="op-prod" style="grid-column:5;color:${P.text}"><div><div class="pn">${esc(optLabel("rowProdukt", r.produktgruppe) || P.name)}</div><div class="pt">${esc(r.produkttekst)}</div></div></div></div>`);
         } else {
-          items.push(`<div class="op-box grey ${layout}" style="grid-row:${L};grid-column:2/6">${cells}</div>`);
+          items.push(`<div class="op-box grey ${layout}${full}" style="grid-row:${L};grid-column:2/6">${cells}</div>`);
         }
       }
+      // En søjle går bag alle sektionens rækker, når nogen i sektionen står i området
+      usedHere.forEach(k => { lastLine[k] = line - 1; });
       items.push(`<div class="op-sec" style="grid-row:${secStart}/${line};grid-column:1/-1"></div>`);
       line++; // luft mellem sektioner
     }
@@ -476,11 +496,11 @@
     <h3>Hvad kommer automatisk?</h3>
     <table>
       <tr><th>På planen</th><th>Kommer fra</th></tr>
-      <tr><td>Titel (fx "Servicetekniker")</td><td>Feltet <i>Jobtitel</i> i Entra ID. Rettes i Entra, ikke her.</td></tr>
+      <tr><td>Titel (fx "Servicetekniker")</td><td>Feltet <i>Jobtitel</i> i Entra ID. Rettes i Entra, ikke her. Tekst efter " / " vises ikke ("Salgskonsulent / Øst" bliver til "Salgskonsulent").</td></tr>
       <tr><td>Grønt person-ikon (Ledergruppe)</td><td>Medlem af gruppen <i>Alle - Ledelsen</i></td></tr>
       <tr><td>Grøn stjerne (Arbejdsmiljørepræsentant)</td><td>Medlem af <i>alle_arbejdsmiljo@lcherrup.dk</i> eller "Arbejdsmiljø" i Entra-feltet <i>Employee type</i></td></tr>
-      <tr><td>Kasket i farve (produktgruppe)</td><td>"Produktgruppe (kasket)" på personens fane Org. plan</td></tr>
-      <tr><td>Områdesøjlerne ØST/VEST/NORD/MIDT</td><td>Starter ved første sektion, hvor nogen står i et område, og stopper efter den sidste række, hvor nogen står i området</td></tr>
+      <tr><td>Kasket i farve (produktgruppe)</td><td>"Produktgruppe (kasket)" på personens fane Org. plan. Vises ét sted: i rækken med samme produkt, ellers ved personens første placering</td></tr>
+      <tr><td>Områdesøjlerne ØST/VEST/NORD/MIDT</td><td>Starter ved første sektion, hvor nogen står i et område, og går til bunden af den sidste sektion, hvor nogen står i området</td></tr>
     </table>
 
     <h3>1. Rækker (✏️ Rediger rækker)</h3>
@@ -492,7 +512,7 @@
       <tr><td>Række nr.</td><td>Rækkens plads inden for sektionen (1 øverst).</td></tr>
       <tr><td>Tekst (venstre)</td><td>Fed tekst i venstre side, fx <i>Installation</i>. Må være tom.</td></tr>
       <tr><td>Type</td><td><b>Grå boks</b> = mørkegrå boks · <b>Produktboks</b> = farvet boks med produktnavn til højre · <b>Ingen boks</b> = folk står direkte i områdesøjlerne (fx Teamleder Service)</td></tr>
-      <tr><td>Layout</td><td><b>Per område</b> = folk står under ØST/VEST/NORD/MIDT med stiplede skillelinjer · <b>Fri liste</b> = folk står bare på række ved siden af hinanden</td></tr>
+      <tr><td>Layout</td><td><b>Per område</b> = folk står under ØST/VEST/NORD/MIDT (stiplede skillelinjer, når alle fire områder er i brug) · <b>Fri liste</b> = folk står bare på række ved siden af hinanden</td></tr>
       <tr><td>Produktgruppe</td><td>Bestemmer farven på en produktboks (Milking = blå, Manure = brun, Feeding Calf = rød, Feeding Cow / Feed &amp; Barn = grøn, Consumables = orange)</td></tr>
       <tr><td>Produkttekst</td><td>Linjen under produktnavnet, fx <i>Astronaut - Calm - Milktrolley</i></td></tr>
     </table>
@@ -512,7 +532,7 @@
     <p>Øverst på fanen findes også:</p>
     <ul>
       <li><b>Vis på org. plan</b> – fjern fluebenet for at skjule personen helt (placeringerne bevares).</li>
-      <li><b>Produktgruppe (kasket)</b> – giver den farvede kasket foran titlen.</li>
+      <li><b>Produktgruppe (kasket)</b> – giver den farvede kasket foran titlen. Har sin egen Gem-knap lige ved siden af.</li>
     </ul>
     <p>Husk at klikke <b>Gem</b> på den linje, du har rettet. Nye placeringer oprettes på den tomme linje nederst med <b>Tilføj</b>.</p>
 
