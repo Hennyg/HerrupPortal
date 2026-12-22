@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Kontakter – Log – Herrup Portalen</title>
+
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#c30a14">
+<link rel="stylesheet" href="/assets/app.css?v=20261218" />
+<link rel="stylesheet" href="/assets/kontakter/kontakter.css?v=20261222" />
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32x32.png">
+<link rel="apple-touch-icon" href="/assets/favicon-32x32.png">
+</head>
+
+<body class="kontakterPage">
+<div class="navbar">
+  <div class="navbar-inner">
+    <div class="brand">
+      <div class="logo" aria-label="Herrup Portal"></div>
+      <div>Kontakter – Log</div>
+    </div>
+    <div class="nav">
+      <span id="userLine" class="muted" style="color:#fff;opacity:.9">Henter bruger...</span>
+      <span class="sep">|</span>
+      <a href="/kontakter.html">Kontakter</a>
+      <span class="sep" data-admin hidden>|</span>
+      <a href="/kontakter_entra.html" data-admin hidden>Entra ID</a>
+      <span class="sep">|</span>
+      <a href="/">← Til portal</a>
+    </div>
+  </div>
+  <div class="nav-accent"></div>
+</div>
+
+<div class="container" style="padding-top:1.5rem">
+  <div id="noAccess" class="panel noAccess" hidden>
+    <h2>Ingen adgang</h2>
+    <div class="muted">Du har ikke adgang til denne side. Kontakt IT, hvis du skal have adgang.</div>
+  </div>
+
+  <div id="app" class="panel" hidden>
+    <div class="kHead"><h2>Ændringer i kontakter</h2><span class="muted" id="count"></span></div>
+    <div class="kTools"><div class="clearable"><input id="q" type="text" placeholder="Søg bruger, kontakt, felt…" autocomplete="off" aria-label="Søg"><button class="x" type="button" title="Ryd søgning">✕</button></div><button type="button" class="btn" id="btnReload">Opdater</button></div>
+    <div class="kMsg" id="status" role="status"></div>
+    <div id="list"></div>
+  </div>
+</div>
+
+<script src="/assets/kontakter/common.js?v=20261222"></script>
+<script src="/assets/kontakter/log.js?v=20261222"></script>
+<script src="/assets/track.js" defer></script>
+</body>
+</html>

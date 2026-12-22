@@ -762,6 +762,8 @@
       </div>
       <div class="nav">
         <span id="userLine" class="muted" style="color:#fff;opacity:.9">Henter medarbejder...</span>
+        <span class="sep" data-privat-link hidden>|</span>
+        <a href="/herrup.html?person=me&amp;tab=privat" id="copyPrivatLink" data-privat-link hidden title="Kopierer et link, der åbner modtagerens eget personkort på fanen Privat">Kopier privat link</a>
         <span class="sep">|</span>
         <a href="/logout">Log ud</a>
       </div>
@@ -1057,6 +1059,9 @@
       const roles = expandRoles(rolesFromMe(me));
       myRoles = roles;
       myEmail = (me?.userDetails || "").toLowerCase();
+      if (myRoles.includes("portal_admin")) {
+        document.querySelectorAll("[data-privat-link]").forEach(el => { el.hidden = false; });
+      }
 
       // Direkte links:
       //   herrup.html?person=<entra-id>            åbner personens kort
@@ -1093,6 +1098,17 @@
         loadFullUserList(false);
       }
     })();
+
+    // Navbar: "Kopier privat link" (kun portal_admin). Linket bruger person=me, så
+    // hver modtager lander på sit eget kort.
+    document.getElementById("copyPrivatLink").addEventListener("click", async e => {
+      e.preventDefault();
+      const a = e.currentTarget;
+      try { await navigator.clipboard.writeText(a.href); }
+      catch { prompt("Kopiér linket herfra:", a.href); return; }
+      a.textContent = "Link kopieret ✓";
+      setTimeout(() => { a.textContent = "Kopier privat link"; }, 2000);
+    });
 
     // Fane fra direkte link (?tab=...), bruges kun ved første åbning
     let directTab = "";

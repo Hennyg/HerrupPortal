@@ -1,0 +1,80 @@
+/* Kontakter – bygger oven på /assets/app.css (portalens fælles design) */
+[hidden]{display:none !important}
+.kontakterPage .container,.kontakterPage .navbar-inner{max-width:1500px}
+.kontakterPage .btn{font:inherit;font-size:.92rem}
+.kGrid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:18px;align-items:start}
+.kGrid .panel{margin-top:0;min-width:0}
+@media (max-width:980px){.kGrid{grid-template-columns:minmax(0,1fr)}}
+.kHead{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:.75rem}
+.kHead h2{margin:0;font-size:1.15rem;color:var(--heading)}
+.kTools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.kTools .clearable{flex:1;min-width:200px}
+.kTools .clearable.hasText .x{visibility:visible}
+.kTools select{border:1px solid #d1d5db;border-radius:6px;padding:.5rem;font:inherit;font-size:.95rem;background:#fff}
+.kFoot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid #e5e7eb}
+.kFoot .spacer{flex:1}
+.noAccess{text-align:center;padding:2.5rem 1rem}
+.noAccess h2{color:var(--heading);margin:0 0 .5rem}
+
+/* Liste */
+.kList{max-height:calc(100vh - 320px);min-height:240px;overflow:auto;border:1px solid #e5e7eb;border-radius:8px}
+.kItem{display:block;width:100%;box-sizing:border-box;text-align:left;appearance:none;border:0;border-bottom:1px solid #f1f2f4;
+  border-left:4px solid transparent;background:#fff;padding:.55rem .75rem;font:inherit;color:inherit;cursor:pointer}
+.kItem:last-child{border-bottom:0}
+.kItem:hover{background:#f8fafc}
+.kItem:focus-visible{outline:2px solid var(--nav-accent);outline-offset:-2px}
+.kItem.active{background:#f0f9fa;border-left-color:var(--nav-accent)}
+.kItem .t{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;font-weight:600;font-size:.95rem;overflow-wrap:anywhere}
+.kItem .s{color:#6b7280;font-size:.82rem;margin-top:1px;overflow-wrap:anywhere}
+.kEmpty{padding:1.5rem 1rem;text-align:center;color:#6b7280}
+@media (max-width:980px){.kList{max-height:45vh}}
+
+/* Formular */
+.kForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+.kForm .full{grid-column:1/-1}
+.kForm label,.kAdr{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:.88rem;color:#111}
+.kForm .field{font:inherit;font-weight:400;font-size:.95rem}
+.kForm .field:focus,.kCmp .field:focus{outline:none;border-color:var(--nav-accent);box-shadow:0 0 0 3px rgba(31,108,122,.15)}
+.kForm .field.err{border-color:#c30a14;box-shadow:0 0 0 3px rgba(195,10,20,.12)}
+.kAdrTop{display:flex;justify-content:space-between;align-items:center;min-height:26px}
+.kSwap{appearance:none;border:1px solid #d1d5db;background:#fff;border-radius:6px;width:34px;height:26px;cursor:pointer;line-height:1}
+.kSwap:hover{background:#f3f4f6}
+.kSwap:disabled{opacity:.4;cursor:default}
+@media (max-width:560px){.kForm{grid-template-columns:minmax(0,1fr)}}
+.kMsg{font-size:.88rem;color:#6b7280;min-height:1.3em;overflow-wrap:anywhere}
+.kMsg.ok{color:#047857}.kMsg.warn{color:#92400e}.kMsg.err{color:#b91c1c}
+
+/* Popups */
+.kShot{display:flex;align-items:center;justify-content:center;min-height:110px;border:2px dashed #d1d5db;border-radius:10px;background:#f8fafc;color:#6b7280;margin:.6rem 0;overflow:hidden}
+.kShot img{max-width:100%;max-height:50vh;display:block}
+
+/* Entra ID: sammenligning */
+.kPill{flex:0 0 auto;font-size:.72rem;font-weight:700;padding:2px 9px;border-radius:999px;white-space:nowrap;background:#e5e7eb;color:#374151}
+.kPill.ok{background:#d1fae5;color:#065f46}
+.kPill.diff{background:#fef3c7;color:#92400e}
+.kPill.missOutlook{background:#fee2e2;color:#991b1b}
+.kPill.missEntra{background:#e0f2fe;color:#075985}
+.kChips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.kCmp{display:grid;grid-template-columns:120px minmax(0,1fr) 38px minmax(0,1fr);gap:8px 10px;align-items:center}
+.kCmp .h{font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#6b7280}
+.kCmp .l{font-weight:600;font-size:.88rem}
+.kCmp .e{background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;padding:.5rem .65rem;font-size:.92rem;min-height:1.3em;overflow-wrap:anywhere}
+.kCmp .field{font:inherit;font-size:.92rem}
+.kCmp .diff{background:#fffbeb;border-color:#fcd34d}
+.kCopy{appearance:none;border:1px solid #d1d5db;background:#fff;border-radius:6px;height:30px;width:38px;cursor:pointer}
+.kCopy:hover{background:#f3f4f6}
+@media (max-width:640px){
+  .kCmp{grid-template-columns:minmax(0,1fr) 38px}
+  .kCmp .h{display:none}
+  .kCmp .l{grid-column:1/-1;margin-top:6px}
+  .kCmp .field{grid-column:1/-1}
+}
+
+/* Log */
+.kLog{border:1px solid #e5e7eb;border-radius:10px;padding:.8rem 1rem;margin-bottom:10px}
+.kLogTop{display:flex;justify-content:space-between;gap:12px;font-weight:600}
+.kLog table{width:100%;border-collapse:collapse;font-size:.88rem;margin-top:8px}
+.kLog th{text-align:left;color:#6b7280;font-weight:600}
+.kLog th,.kLog td{border-bottom:1px solid #f1f2f4;padding:4px 10px 4px 0;vertical-align:top;overflow-wrap:anywhere}
+.kLog summary{cursor:pointer;color:var(--nav-accent);font-weight:600;font-size:.88rem;margin-top:6px}
+.kLog pre{background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;padding:.7rem;font-size:.8rem;white-space:pre-wrap;overflow-wrap:anywhere}

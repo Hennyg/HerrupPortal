@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Kontakter – Entra ID – Herrup Portalen</title>
+
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#c30a14">
+<link rel="stylesheet" href="/assets/app.css?v=20261218" />
+<link rel="stylesheet" href="/assets/kontakter/kontakter.css?v=20261222" />
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32x32.png">
+<link rel="apple-touch-icon" href="/assets/favicon-32x32.png">
+</head>
+
+<body class="kontakterPage">
+<div class="navbar">
+  <div class="navbar-inner">
+    <div class="brand">
+      <div class="logo" aria-label="Herrup Portal"></div>
+      <div>Kontakter – Entra ID</div>
+    </div>
+    <div class="nav">
+      <span id="userLine" class="muted" style="color:#fff;opacity:.9">Henter bruger...</span>
+      <span class="sep">|</span>
+      <a href="/kontakter.html">Kontakter</a>
+      <span class="sep">|</span>
+      <a href="/kontakter_log.html">Log</a>
+      <span class="sep">|</span>
+      <a href="/">← Til portal</a>
+    </div>
+  </div>
+  <div class="nav-accent"></div>
+</div>
+
+<div class="container" style="padding-top:1.5rem">
+  <div id="noAccess" class="panel noAccess" hidden>
+    <h2>Ingen adgang</h2>
+    <div class="muted">Du har ikke adgang til denne side. Kontakt IT, hvis du skal have adgang.</div>
+  </div>
+
+  <div id="app" class="kGrid" hidden>
+    <section class="panel">
+      <div class="kHead"><h2>Entra ID og Outlook</h2></div>
+      <div class="kTools"><div class="clearable"><input id="q" type="text" placeholder="Søg navn, mail, telefon, kundenr.…" autocomplete="off" aria-label="Søg"><button class="x" type="button" title="Ryd søgning">✕</button></div>
+        <select id="type" aria-label="Type"><option value="">Alle typer</option><option value="guest">Gæster (kunder)</option><option value="member">Medarbejdere</option></select>
+        <button type="button" class="btn" id="btnReload">Opdater</button></div>
+      <div class="kChips" id="chips"></div>
+      <div class="kList" id="list"></div>
+    </section>
+
+    <section class="panel">
+      <div id="noDetail" class="kEmpty">Vælg en kontakt i listen</div>
+      <div id="detail" hidden>
+        <div class="kHead"><h2 id="title"></h2><span><span class="muted" id="userType"></span> <span id="pill"></span></span></div>
+        <div class="kCmp" id="cmp"></div>
+        <div class="muted" id="saveInfo" style="margin-top:12px"></div>
+        <div class="kFoot">
+          <button type="button" class="btn primary" id="btnSave"></button>
+          <button type="button" class="btn" id="btnReset">Fortryd</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn danger" id="btnDelete">Slet</button>
+        </div>
+      </div>
+      <div class="kMsg" id="status" role="status" style="margin-top:10px"></div>
+    </section>
+  </div>
+</div>
+
+<script src="/assets/kontakter/common.js?v=20261222"></script>
+<script src="/assets/kontakter/entra.js?v=20261222"></script>
+<script src="/assets/track.js" defer></script>
+</body>
+</html>
