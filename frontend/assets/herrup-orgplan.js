@@ -145,7 +145,7 @@
   // Valglister for produktgruppe, der mangler i Dataverse
   function problemHtml(...sets) {
     const p = [...new Set(sets.map(s => data?.options?.[s]?.problem).filter(Boolean))];
-    return p.length ? `<div class="op-warn">${p.map(esc).join("<br>")}<br>Tilføj valgene Milking, Manure, Feeding Calf, Feeding Cow og Consumables på kolonnen, udgiv tabellen, og klik 🔄 Opdater på "Ny organisation".</div>` : "";
+    return p.length ? `<div class="op-warn">${p.map(esc).join("<br>")}<br>Tilføj valgene Milking, Manure, Feeding Calf, Feeding Cow og Consumables på kolonnen i Dataverse, hvis de mangler, udgiv tabellen, og klik 🔄 Opdater på "Ny organisation".</div>` : "";
   }
 
   // Finder produktrækken i samme sektion – eller opretter den

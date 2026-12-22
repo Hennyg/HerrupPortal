@@ -24,7 +24,7 @@ const M = require("../_medarbejder");
 
 const ROLES = ["portal_admin", "portal_herrup_portal_admin", "portal_hp_nyheder_redaktør", "portal_hp_nyheder_redaktor"];
 
-const MED = { logical: "cr1eb_lch_medarbejder", set: "cr1eb_lch_medarbejderes", id: "cr1eb_lch_medarbejdereid",
+const MED = { logical: "cr1eb_lch_medarbejdere", set: "cr1eb_lch_medarbejderes", id: "cr1eb_lch_medarbejdereid",
   mail: "cr1eb_lch_mail", vis: "cr1eb_lch_vis_paa_org_plan", produkt: "cr1eb_lch_produktgruppe" };
 const ROW = { logical: "cr1eb_lch_medarbejder_org_rows", set: "cr1eb_lch_medarbejder_org_rowses", id: "cr1eb_lch_medarbejder_org_rowsid",
   sektion: "cr1eb_lch_sektion", sektionOrder: "cr1eb_lch_sektion_order", rowOrder: "cr1eb_lch_row_order",
@@ -69,10 +69,16 @@ let metaCache = { at: 0, data: null };
 const PRODUKTER = ["Milking", "Manure", "Feeding Calf", "Feeding Cow", "Consumables", "Feed & Barn"];
 
 // Produktgruppe-kolonnerne må være Valg (én/flere) eller tekst. "problem" vises i browseren.
+// En fejl her må kun ramme selve listen – ikke hele planen og personkortet.
 async function produktliste(entity, attr) {
-  const p = await picklist(entity, attr);
-  if (p.options.length) return p;
-  const a = await dv(`EntityDefinitions(LogicalName='${entity}')/Attributes(LogicalName='${attr}')?$select=AttributeType`);
+  let p, a;
+  try {
+    p = await picklist(entity, attr);
+    if (p.options.length) return p;
+    a = await dv(`EntityDefinitions(LogicalName='${entity}')/Attributes(LogicalName='${attr}')?$select=AttributeType`);
+  } catch (e) {
+    return { multi: false, options: [], problem: `Valgene i ${attr} på ${entity} kunne ikke læses: ${e.message}` };
+  }
   if (["String", "Memo"].includes(a?.AttributeType)) {
     return { multi: false, text: true, options: PRODUKTER.map((label, i) => ({ value: i + 1, label })) };
   }
