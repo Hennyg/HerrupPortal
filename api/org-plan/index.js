@@ -65,6 +65,20 @@ async function dv(path, { method = "GET", body, headers = {} } = {}) {
 // ── Metadata (caches 10 min) ────────────────────────────────────────────────
 let metaCache = { at: 0, data: null };
 
+// Produktgrupper, når kolonnen er oprettet som almindelig tekst i stedet for Valg
+const PRODUKTER = ["Milking", "Manure", "Feeding Calf", "Feeding Cow", "Consumables", "Feed & Barn"];
+
+// Produktgruppe-kolonnerne må være Valg (én/flere) eller tekst. "problem" vises i browseren.
+async function produktliste(entity, attr) {
+  const p = await picklist(entity, attr);
+  if (p.options.length) return p;
+  const a = await dv(`EntityDefinitions(LogicalName='${entity}')/Attributes(LogicalName='${attr}')?$select=AttributeType`);
+  if (["String", "Memo"].includes(a?.AttributeType)) {
+    return { multi: false, text: true, options: PRODUKTER.map((label, i) => ({ value: i + 1, label })) };
+  }
+  return { ...p, problem: `Kolonnen ${attr} på ${entity} har ingen valgmuligheder i Dataverse (type: ${p.multi ? "Valg, flere" : a?.AttributeType || "ukendt"})` };
+}
+
 async function picklist(entity, attr) {
   for (const type of ["PicklistAttributeMetadata", "MultiSelectPicklistAttributeMetadata", "BooleanAttributeMetadata"]) {
     try {
@@ -96,8 +110,8 @@ async function navProps(entity) {
 async function meta() {
   if (metaCache.data && Date.now() - metaCache.at < 10 * 60 * 1000) return metaCache.data;
   const [rowtype, layout, rowProdukt, area, rolle, medProdukt, rowAttrs, plAttrs, plNav] = await Promise.all([
-    picklist(ROW.logical, ROW.rowtype), picklist(ROW.logical, ROW.layout), picklist(ROW.logical, ROW.produktgruppe),
-    picklist(PL.logical, PL.area), picklist(PL.logical, PL.rolle), picklist(MED.logical, MED.produkt),
+    picklist(ROW.logical, ROW.rowtype), picklist(ROW.logical, ROW.layout), produktliste(ROW.logical, ROW.produktgruppe),
+    picklist(PL.logical, PL.area), picklist(PL.logical, PL.rolle), produktliste(MED.logical, MED.produkt),
     attributes(ROW.logical), attributes(PL.logical), navProps(PL.logical)
   ]);
   const data = {
@@ -145,12 +159,19 @@ function choice(opt, v) {
   if (v === "" || v === null || v === undefined) return null;
   const n = Number(v);
   if (!opt.options.some(o => o.value === n)) throw bad(`Ugyldig værdi: ${v}`);
+  if (opt.text) return opt.options.find(o => o.value === n).label;
   return opt.multi ? String(n) : n;
 }
 function readChoice(v) {
   if (v === null || v === undefined || v === "") return null;
   if (typeof v === "string" && v.includes(",")) return Number(v.split(",")[0]);
   return Number(v);
+}
+
+function readProdukt(opt, v) {
+  if (!opt.text) return readChoice(v);
+  const t = String(v ?? "").trim().toLowerCase();
+  return opt.options.find(o => o.label.toLowerCase() === t)?.value ?? null;
 }
 
 async function findEmployee(mail) {
@@ -220,7 +241,7 @@ async function getAll() {
   for (const e of meds) {
     const mail = String(e[MED.mail] || "").toLowerCase();
     if (!mail) continue;
-    people[mail] = { visPaaOrgPlan: e[MED.vis] === false ? false : (e[MED.vis] === true ? true : null), produktgruppe: readChoice(e[MED.produkt]) };
+    people[mail] = { visPaaOrgPlan: e[MED.vis] === false ? false : (e[MED.vis] === true ? true : null), produktgruppe: readProdukt(m.options.medProdukt, e[MED.produkt]) };
   }
 
   return {
@@ -231,7 +252,7 @@ async function getAll() {
       id: r[ROW.id], sektion: r[ROW.sektion] || "", sektionOrder: r[ROW.sektionOrder] ?? null,
       rowOrder: m.hasRowOrder ? (r[ROW.rowOrder] ?? null) : null, createdon: r.createdon,
       rowtext: r[ROW.rowtext] || "", rowtype: readChoice(r[ROW.rowtype]), layout: readChoice(r[ROW.layout]),
-      produktgruppe: readChoice(r[ROW.produktgruppe]), produkttekst: r[ROW.produkttekst] || ""
+      produktgruppe: readProdukt(m.options.rowProdukt, r[ROW.produktgruppe]), produkttekst: r[ROW.produkttekst] || ""
     })),
     placements: pls.map(p => {
       const e = medById.get(p[`_${PL.medarbejder}_value`]);
@@ -260,6 +281,8 @@ module.exports = async function (context, req) {
     const id = context.bindingData.id ? String(context.bindingData.id) : "";
     const b = req.body || {};
 
+    // "Opdater" på siden henter også valglisterne forfra
+    if (method === "GET" && req.query?.refresh === "1") metaCache = { at: 0, data: null };
     if (method === "GET" && !kind) return N.json(context, 200, await getAll());
 
     const m = await meta();

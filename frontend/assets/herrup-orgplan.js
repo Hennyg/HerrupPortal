@@ -25,6 +25,12 @@
     feedbarn:    { name: "Feed & Barn",  border: "#3fb34a", bg: "#cfe8c4", text: "#2fa83a", cap: "#3fb34a" }
   };
 
+  // Standard for produktrækker, der oprettes fra personkortet: [produktnøgle, produkttekst]
+  const PRODUCT_ROWS = [
+    ["milking", "Astronaut"], ["manure", "Discovery - Collector - Sphere"], ["feedingcalf", "Calm - Milktrolley"],
+    ["feedingcow", "Vector - Juno - Exos"], ["consumables", "Meteor"], ["feedbarn", ""]
+  ];
+
   let allowed = false;
   let data = null;          // svar fra /api/org-plan
   let loading = null;
@@ -129,11 +135,31 @@
     if (!r.ok) throw new Error(j.error || `Fejl ${r.status}`);
     return j;
   }
-  function load(force) {
+  function load(force, refreshLists) {
     if (data && !force) return Promise.resolve(data);
     if (loading) return loading;
-    loading = api("").then(j => { data = j; return j; }).finally(() => { loading = null; });
+    loading = api(refreshLists ? "?refresh=1" : "").then(j => { data = j; return j; }).finally(() => { loading = null; });
     return loading;
+  }
+
+  // Valglister for produktgruppe, der mangler i Dataverse
+  function problemHtml(...sets) {
+    const p = [...new Set(sets.map(s => data?.options?.[s]?.problem).filter(Boolean))];
+    return p.length ? `<div class="op-warn">${p.map(esc).join("<br>")}<br>Tilføj valgene Milking, Manure, Feeding Calf, Feeding Cow og Consumables på kolonnen, udgiv tabellen, og klik 🔄 Opdater på "Ny organisation".</div>` : "";
+  }
+
+  // Finder produktrækken i samme sektion – eller opretter den
+  async function productRow(baseRow, produkt) {
+    const hit = sortedRows().find(r => r.sektion === baseRow.sektion && r.produktgruppe === produkt && !r.rowtext && rowTypeKey(r) === "product");
+    if (hit) return hit.id;
+    const opt = (set, re) => (data.options[set]?.options || []).find(o => re.test(low(o.label)))?.value ?? null;
+    const nr = PRODUCT_ROWS.findIndex(([k]) => k === productKey(optLabel("rowProdukt", produkt)));
+    const r = await api("/row", "POST", {
+      sektion: baseRow.sektion, sektionOrder: baseRow.sektionOrder, rowOrder: nr < 0 ? null : nr + 1, rowtext: null,
+      rowtype: opt("rowtype", /produkt|product|farve/), layout: opt("layout", /omr|area/),
+      produktgruppe: produkt, produkttekst: PRODUCT_ROWS[nr]?.[1] || null
+    });
+    return r.id;
   }
 
   // ── CSS ───────────────────────────────────────────────────────────────────
@@ -392,7 +418,7 @@
       <td><input data-f="produkttekst" value="${esc(r?.produkttekst || "")}" placeholder="Astronaut - Calm - Milktrolley"></td>
       <td style="white-space:nowrap"><button class="save" data-act="saveRow">${r ? "Gem" : "Opret"}</button>${r ? ` <button class="del" data-act="delRow">Slet</button>` : ""}<span class="op-msg"></span></td>
     </tr>`;
-    host.innerHTML = `<div class="op-edit">
+    host.innerHTML = `<div class="op-edit">${problemHtml("rowProdukt")}
       ${ro ? "" : `<div class="op-warn">Tip: Tilføj kolonnen <b>cr1eb_lch_row_order</b> (Heltal) på lch_medarbejder_org_rows for at styre rækkefølgen inden for en sektion. Indtil da sorteres efter oprettelsestidspunkt.</div>`}
       <table><thead><tr><th>Sektion</th><th>Sektion nr.</th>${ro ? "<th>Række nr.</th>" : ""}<th>Tekst (venstre)</th><th>Type</th><th>Layout</th><th>Produktgruppe</th><th>Produkttekst</th><th></th></tr></thead>
       <tbody>${rows.map(tr).join("")}${tr(null)}</tbody></table></div>`;
@@ -472,6 +498,7 @@
     <table>
       <tr><th>Felt</th><th>Betydning</th></tr>
       <tr><td>Række</td><td>Hvilken række personen står i (vises som "Sektion › tekst/produkt").</td></tr>
+      <tr><td>Produkt</td><td>Milking, Manure, Feeding Calf osv. Vælg først en række i den rigtige sektion og derefter produktet. Personen flyttes til sektionens produktrække, som oprettes automatisk, hvis den mangler.</td></tr>
       <tr><td>Område</td><td><b>Øst/Vest/Nord/Midt</b> = i den søjle · <b>Venstre kolonne</b> = i venstre side under rækkens tekst (fx Teamleder Montage) · <b>Hele rækken</b> = ikke bundet til et område</td></tr>
       <tr><td>Rolle</td><td><b>Sektionsleder</b> = vises i det mørkegrå sektionsbånd (fx Manager) · <b>Teamleder</b> / <b>Medarbejder</b> = vises i selve rækken</td></tr>
       <tr><td>%</td><td>Vises efter navnet, fx "Bjarne Hansen (60%)". Tom = intet vises.</td></tr>
@@ -587,7 +614,7 @@
     const st = $("opStatus");
     if (st) st.textContent = "Henter…";
     try {
-      await load(force);
+      await load(force, force);
       if (st) st.textContent = "";
       renderPlan();
     } catch (e) {
@@ -642,6 +669,14 @@
       if (b.dataset.act === "savePl") savePlacement(b.closest("tr"));
       if (b.dataset.act === "delPl") delPlacement(b.closest("tr"));
     });
+    // Skiftes rækken, følger Produkt med. Vælges "–", vises rækkens eget produkt igen.
+    mPanel.addEventListener("change", e => {
+      const isRow = e.target.matches('[data-f="rowId"]');
+      if (!isRow && !(e.target.matches("[data-produkt]") && e.target.value === "")) return;
+      const trEl = e.target.closest("tr");
+      const r = data.rows.find(x => x.id === trEl.querySelector('[data-f="rowId"]').value);
+      trEl.querySelector("[data-produkt]").value = r?.produktgruppe ?? "";
+    });
   }
 
   async function renderPersonTab(force) {
@@ -658,8 +693,10 @@
     const rows = sortedRows();
     const rowOpts = sel => `<option value="">– vælg række –</option>` + rows.map(r => `<option value="${esc(r.id)}"${r.id === sel ? " selected" : ""}>${esc(rowName(r))}</option>`).join("");
     const so = data.hasSortering;
+    const prodOf = id => rows.find(r => r.id === id)?.produktgruppe ?? null;
     const tr = p => `<tr data-id="${p ? esc(p.id) : ""}">
       <td><select data-f="rowId">${rowOpts(p?.rowId || "")}</select></td>
+      <td><select data-produkt aria-label="Produkt">${optionsHtml("rowProdukt", prodOf(p?.rowId))}</select></td>
       <td><select data-f="area">${optionsHtml("area", p?.area ?? null)}</select></td>
       <td><select data-f="rolle">${optionsHtml("rolle", p?.rolle ?? null)}</select></td>
       <td><input class="num" type="number" min="1" max="100" data-f="procent" value="${p?.procent ?? ""}"></td>
@@ -679,8 +716,10 @@
         <label>Produktgruppe (kasket) <select id="opProdukt" style="width:auto">${optionsHtml("medProdukt", pers.produktgruppe ?? null)}</select></label>
         <button class="small save" data-act="savePerson">Gem</button><span class="op-msg" id="opPersonMsg"></span>
       </div>
-      <table><thead><tr><th>Række</th><th>Område</th><th>Rolle</th><th>%</th><th>Ekstra linje</th>${so ? "<th>Sort.</th>" : ""}<th></th></tr></thead>
-      <tbody>${mine.map(tr).join("")}${tr(null)}</tbody></table>`;
+      ${problemHtml("rowProdukt", "medProdukt")}
+      <table><thead><tr><th>Række</th><th>Produkt</th><th>Område</th><th>Rolle</th><th>%</th><th>Ekstra linje</th>${so ? "<th>Sort.</th>" : ""}<th></th></tr></thead>
+      <tbody>${mine.map(tr).join("")}${tr(null)}</tbody></table>
+      <p class="muted">Vælg Milking, Manure m.fl. under Produkt. Findes produktrækken ikke i sektionen, oprettes den, når du gemmer.</p>`;
   }
 
   async function savePerson(btn) {
@@ -705,13 +744,22 @@
     });
     if (!body.rowId) { msg.className = "op-msg err"; msg.textContent = "Vælg en række"; return; }
     msg.className = "op-msg"; msg.textContent = "Gemmer…";
+    const btns = trEl.querySelectorAll("button");
+    btns.forEach(b => { b.disabled = true; });
     try {
       const id = trEl.dataset.id;
+      const base = data.rows.find(r => r.id === body.rowId);
+      const produkt = trEl.querySelector("[data-produkt]").value;
+      if (base && produkt !== "" && Number(produkt) !== base.produktgruppe) {
+        body.rowId = await productRow(base, Number(produkt));
+        // Rækken kan være nyoprettet – hent den, så et nyt forsøg ikke opretter en til
+        await load(true);
+      }
       if (id) await api(`/placering/${id}`, "PATCH", body);
       else await api("/placering", "POST", { ...body, mail: mailOf(u) });
       await load(true);
       renderPersonTab(false);
-    } catch (e) { msg.className = "op-msg err"; msg.textContent = e.message; }
+    } catch (e) { msg.className = "op-msg err"; msg.textContent = e.message; btns.forEach(b => { b.disabled = false; }); }
   }
 
   async function delPlacement(trEl) {
