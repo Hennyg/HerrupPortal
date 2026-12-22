@@ -178,6 +178,11 @@
     .op-sechead-c .nm { color:#222; font-weight:700; width:120px; flex:0 0 120px; font-size:14px; }
     .op-sechead-c .ld { display:flex; align-items:center; gap:8px; font-size:14px; line-height:1.25; cursor:pointer; }
     .op-sechead-c .ld b { font-weight:700; display:block; }
+    .op-sechead-c .lds { display:flex; flex-wrap:wrap; gap:8px 28px; }
+    /* Sektioner med områdesøjler: lederne holdes i venstre kolonne, så de ikke står oven på farverne */
+    .op-sechead-c.lanes { gap:10px; padding-right:4px; }
+    .op-sechead-c.lanes .nm { width:90px; flex-basis:90px; }
+    .op-sechead-c.lanes .lds { flex-direction:column; min-width:0; }
     .op-lane { z-index:3; border:3px solid #111; border-radius:22px; margin:0 -2px; }
     .op-label { z-index:5; padding:6px 0 6px 16px; align-self:center; font-family:Arial, sans-serif; }
     .op-label .rt { font-weight:700; font-size:14px; }
@@ -329,9 +334,9 @@
       s.rows.forEach(r => (byRow.get(r.id) || []).filter(p => p.rk === "head").forEach(p => heads.push(p)));
       const headLine = line++;
       items.push(`<div class="op-sechead" style="grid-row:${headLine};grid-column:1/-1"></div>`);
-      items.push(`<div class="op-sechead-c" style="grid-row:${headLine};grid-column:1/-1">
+      items.push(`<div class="op-sechead-c${laneStart ? " lanes" : ""}" style="grid-row:${headLine};grid-column:${laneStart ? "1" : "1/-1"}">
         <span class="nm">${esc(s.name)}</span>
-        ${heads.map(p => { const f = personFlags(p.user); return `<span class="ld" data-uid="${esc(p.user.id)}">${f.isLed ? icoPerson("#4d6b2f") : ""}<span><b>${esc(p.user.jobTitle || "")}</b>${esc(p.user.displayName)}${p.procent ? ` (${p.procent}%)` : ""}${f.isAmr ? icoAmr() : ""}</span></span>`; }).join("")}
+        <div class="lds">${heads.map(p => { const f = personFlags(p.user); return `<span class="ld" data-uid="${esc(p.user.id)}">${f.isLed ? icoPerson("#4d6b2f") : ""}<span><b>${esc(p.user.jobTitle || "")}</b>${esc(p.user.displayName)}${p.procent ? ` (${p.procent}%)` : ""}${f.isAmr ? icoAmr() : ""}</span></span>`; }).join("")}</div>
       </div>`);
 
       for (const r of s.rows) {
@@ -722,6 +727,11 @@
       <p class="muted">Vælg Milking, Manure m.fl. under Produkt. Findes produktrækken ikke i sektionen, oprettes den, når du gemmer.</p>`;
   }
 
+  // Planen bag kortet skal følge med, når kortet gemmes (ikke midt i "Rediger rækker")
+  function refreshPlan() {
+    if (!editRows && $("orgPlanView")?.style.display === "block") renderPlan();
+  }
+
   async function savePerson(btn) {
     const u = currentUser();
     const msg = $("opPersonMsg");
@@ -731,6 +741,7 @@
       await api(`/person/${encodeURIComponent(mailOf(u))}`, "PATCH", { visPaaOrgPlan: $("opVis").checked, produktgruppe: v === "" ? null : Number(v) });
       await load(true);
       renderPersonTab(false);
+      refreshPlan();
     } catch (e) { msg.className = "op-msg err"; msg.textContent = e.message; }
   }
 
@@ -759,13 +770,14 @@
       else await api("/placering", "POST", { ...body, mail: mailOf(u) });
       await load(true);
       renderPersonTab(false);
+      refreshPlan();
     } catch (e) { msg.className = "op-msg err"; msg.textContent = e.message; btns.forEach(b => { b.disabled = false; }); }
   }
 
   async function delPlacement(trEl) {
     if (!confirm("Slet placeringen?")) return;
     const msg = trEl.querySelector(".op-msg");
-    try { await api(`/placering/${trEl.dataset.id}`, "DELETE"); await load(true); renderPersonTab(false); }
+    try { await api(`/placering/${trEl.dataset.id}`, "DELETE"); await load(true); renderPersonTab(false); refreshPlan(); }
     catch (e) { msg.className = "op-msg err"; msg.textContent = e.message; }
   }
 
