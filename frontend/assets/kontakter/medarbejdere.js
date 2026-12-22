@@ -10,7 +10,7 @@
     ["FogB", /^(service |afdeling )?(f ?og ?b|f ?& ?b|feed ?(&|and|og) ?barn)$/i]];
 
   const PLAN = { kan: ["Kan oprettes", "ok"], tjek: ["Tjek først", "diff"], findes: ["Findes allerede", "missEntra"], samme: ["Samme nummer", ""], kanikke: ["Kan ikke oprettes", "missOutlook"] };
-  const KONTROL = { obs: ["Skjult, men i Entra ID", "missOutlook"], forskel: ["Forskel", "diff"], ens: ["Ens", "ok"], tom: ["Ikke udfyldt", ""] };
+  const KONTROL = { obs: ["Skal være skjult", "missOutlook"], forskel: ["Forskel", "diff"], ens: ["Ens", "ok"], tom: ["Ikke udfyldt", ""], ingen: ["Ingen kontakt", "missEntra"] };
 
   let alle = [];
   let fane = "plan";
@@ -18,7 +18,7 @@
   let status = { plan: "", kontrol: "" };
 
   const pill = (map, k) => `<span class="kPill ${map[k][1]}">${map[k][0]}</span>`;
-  const koder = m => fane === "plan" ? [m.plan.arbejde.kode, m.plan.privat.kode] : [m.kontrol.tlf.kode, m.kontrol.adresse.kode];
+  const koder = m => fane === "plan" ? [m.plan.arbejde.kode, m.plan.privat.kode] : [m.kontrol.tlf.kode, m.kontrol.adresse.kode, m.kontrol.kontakt.kode];
   const afd = m => m.afdeling || "(ingen afdeling)";
 
   function rows(medStatus) {
@@ -39,7 +39,7 @@
     document.querySelectorAll("[data-fane]").forEach(b => b.classList.toggle("active", b.dataset.fane === fane));
     $("info").textContent = fane === "plan"
       ? "Forslag til to kontakter pr. medarbejder: én med nummeret fra Entra ID (Primær telefon, ellers Mobil) og én med nummeret fra Privat-kortet. Intet er oprettet."
-      : "Entra ID holdt op mod medarbejderens eget Privat-kort. Skjulte oplysninger vises ikke her. Klik på navnet for at åbne kortet.";
+      : "Entra ID og kontakten i kontakter@ holdt op mod medarbejderens eget Privat-kort. Skjulte oplysninger vises ikke her. Klik på navnet for at åbne kortet.";
 
     const antal = new Map();
     alle.forEach(m => antal.set(afd(m), (antal.get(afd(m)) || 0) + 1));
@@ -52,7 +52,7 @@
     $("advarsel").textContent = `Ingen medarbejdere har afdelingen ${mangler.join(", ")} i Entra ID. Vælg den rigtige afdeling herunder, hvis den hedder noget andet.`;
 
     const base = rows(false), map = fane === "plan" ? PLAN : KONTROL;
-    const navne = fane === "plan" ? ["Entra-nummer", "Privat nummer"] : ["Telefon", "Adresse"];
+    const navne = fane === "plan" ? ["Entra-nummer", "Privat nummer"] : ["Telefon i Entra ID", "Adresse i Entra ID", "Adresse i Kontakter"];
     $("sum").innerHTML = `<tr><th></th>${Object.values(map).map(([t]) => `<th>${t}</th>`).join("")}</tr>` + navne.map((n, i) =>
       `<tr><th>${n}</th>${Object.keys(map).map(k => `<td>${base.filter(m => koder(m)[i] === k).length}</td>`).join("")}</tr>`).join("");
     $("status").innerHTML = [["", "Alle"], ...Object.entries(map).map(([k, [t]]) => [k, t])].map(([k, t]) =>
@@ -64,15 +64,17 @@
     $("tabel").innerHTML = fane === "plan"
       ? `<thead><tr><th>Medarbejder</th><th>Kontakt med Entra-nummer</th><th></th><th>Kontakt med privat nummer</th><th></th></tr></thead><tbody>` +
         vis.map(m => `<tr>${person(m)}${planCelle(m.plan.arbejde)}${planCelle(m.plan.privat)}</tr>`).join("")
-      : `<thead><tr><th>Medarbejder</th><th>Entra ID telefon</th><th>Privat telefon</th><th></th><th>Entra ID adresse</th><th>Privat adresse</th><th></th></tr></thead><tbody>` +
+      : `<thead><tr><th>Medarbejder</th><th>Privat telefon</th><th>Entra ID telefon</th><th></th><th>Privat adresse</th><th>Entra ID adresse</th><th></th><th>Adresse i Kontakter</th><th></th></tr></thead><tbody>` +
         vis.map(m => `<tr>${person(m)}
-          <td>${esc(m.entra.tlf) || "–"}${m.entra.mobil ? `<div class="muted">Mobil: ${esc(m.entra.mobil)}</div>` : ""}</td>
           <td>${m.privat.tlfSkjult ? skjult : esc(m.privat.tlf) || "–"}</td>
+          <td>${esc(m.entra.tlf) || "–"}${m.entra.mobil ? `<div class="muted">Mobil: ${esc(m.entra.mobil)}</div>` : ""}</td>
           <td>${pill(KONTROL, m.kontrol.tlf.kode)}<div class="muted">${esc(m.kontrol.tlf.tekst)}</div></td>
-          <td>${esc(m.entra.adresse) || "–"}</td>
           <td>${m.privat.adresseSkjult ? skjult : esc(m.privat.adresse) || "–"}</td>
-          <td>${pill(KONTROL, m.kontrol.adresse.kode)}<div class="muted">${esc(m.kontrol.adresse.tekst)}</div></td></tr>`).join("");
-    $("tabel").innerHTML += vis.length ? "" : `<tbody><tr><td colspan="7" class="kEmpty">Ingen medarbejdere fundet</td></tr></tbody>`;
+          <td>${esc(m.entra.adresse) || "–"}</td>
+          <td>${pill(KONTROL, m.kontrol.adresse.kode)}<div class="muted">${esc(m.kontrol.adresse.tekst)}</div></td>
+          <td>${(m.kontakt?.adresser || []).map(esc).join("<br>") || "–"}${m.kontakt ? `<div class="muted">${esc(m.kontakt.navn)}</div>` : ""}</td>
+          <td>${pill(KONTROL, m.kontrol.kontakt.kode)}<div class="muted">${esc(m.kontrol.kontakt.tekst)}</div></td></tr>`).join("");
+    $("tabel").innerHTML += vis.length ? "" : `<tbody><tr><td colspan="9" class="kEmpty">Ingen medarbejdere fundet</td></tr></tbody>`;
   }
 
   async function load(first) {

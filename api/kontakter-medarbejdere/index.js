@@ -2,6 +2,7 @@
 //
 // Kontrolliste – funktionen LÆSER kun og opretter eller retter ingenting:
 //   kontrol  Entra ID's telefon/adresse holdt op mod Privat-kortet på herrup.html
+//            og adressen på medarbejderens kontakt i kontakter@
 //   plan     de to kontakter, der kan oprettes i kontakter@: én med nummeret fra
 //            Entra ID og én med nummeret fra Privat-kortet
 //
@@ -65,6 +66,19 @@ function kontrolAdr(entra, privat, vises) {
   return { kode: "forskel", tekst: e ? "Forskellig" : "Står ikke i Entra ID" };
 }
 
+// Adressen på kontakten i kontakter@: holdes op mod Privat-kortet, ellers mod Entra ID.
+// En kontakt har op til tre adresser – det er nok, at én af dem passer.
+function kontrolKontakt(kontakt, entra, privat, vises) {
+  if (!kontakt) return { kode: "ingen", tekst: "Ingen kontakt fundet på mail eller nummer" };
+  const har = kontakt.adresser.map(adrNorm);
+  const p = adrNorm(privat), e = adrNorm(entra);
+  if (p && har.includes(p)) return vises ? { kode: "ens", tekst: "Samme som Privat-kort" } : { kode: "obs", tekst: "Skal være skjult, men står på kontakten" };
+  if (!p && !e) return { kode: har.length ? "forskel" : "tom", tekst: har.length ? "Står kun på kontakten" : "Ingen adresse" };
+  if (!har.length) return { kode: "forskel", tekst: "Kontakten har ingen adresse" };
+  if (p) return { kode: "forskel", tekst: `Forskellig fra Privat-kort${e ? (har.includes(e) ? ", samme som Entra ID" : " og Entra ID") : ""}` };
+  return har.includes(e) ? { kode: "ens", tekst: "Samme som Entra ID" } : { kode: "forskel", tekst: "Forskellig fra Entra ID" };
+}
+
 module.exports = async function (context, req) {
   if (!await K.requireAccess(context, req, { portalAdmin: true })) return;
   try {
@@ -82,12 +96,14 @@ module.exports = async function (context, req) {
     }
 
     // Alle numre og mails, der allerede findes på en kontakt i kontakter@
-    const byTlf = new Map(), byMail = new Map();
+    const byTlf = new Map(), byMail = new Map(), kontaktByTlf = new Map();
     for (const c of outlook) {
       const navn = K.text(c.displayName) || "(uden navn)";
       const nr = [...(c.businessPhones || []), c.mobilePhone].map(K.text).filter(Boolean);
-      for (const n of nr) if (tlf(n) && !byTlf.has(tlf(n))) byTlf.set(tlf(n), navn);
-      for (const e of c.emailAddresses || []) if (mailKey(e?.address) && !byMail.has(mailKey(e.address))) byMail.set(mailKey(e.address), { navn, nr });
+      const m = K.fromContact(c);
+      const info = { navn, nr, adresser: [m.adr1, m.adr2, m.adr3].filter(Boolean) };
+      for (const n of nr) if (tlf(n) && !byTlf.has(tlf(n))) { byTlf.set(tlf(n), navn); kontaktByTlf.set(tlf(n), info); }
+      for (const e of c.emailAddresses || []) if (mailKey(e?.address) && !byMail.has(mailKey(e.address))) byMail.set(mailKey(e.address), info);
     }
 
     const medarbejdere = members.map(u => {
@@ -122,6 +138,9 @@ module.exports = async function (context, req) {
       else if (arbNr && tlf(privatTlf) === tlf(arbNr)) Object.assign(privat, { kode: "samme", tekst: "Samme nummer som i Entra ID – én kontakt er nok" });
       else if (byTlf.has(tlf(privatTlf))) Object.assign(privat, { kode: "findes", tekst: `Nummeret findes på kontakten "${byTlf.get(tlf(privatTlf))}"` });
 
+      // Medarbejderens kontakt i kontakter@: på mail, ellers på Entra-nummeret
+      const kontakt = samme || [entra.tlf, entra.mobil].filter(Boolean).map(n => kontaktByTlf.get(tlf(n))).find(Boolean) || null;
+
       return {
         id: u.id, navn, mail: K.text(u.mail || u.userPrincipalName), titel: K.text(u.jobTitle), afdeling: K.text(u.department),
         entra,
@@ -129,7 +148,8 @@ module.exports = async function (context, req) {
           tlf: tlfVises ? privatTlf : "", tlfSkjult: !!privatTlf && !tlfVises,
           adresse: adrVises ? privatAdr : "", adresseSkjult: !!privatAdr && !adrVises
         },
-        kontrol: { tlf: kontrolTlf(entra, privatTlf, tlfVises), adresse: kontrolAdr(entra.adresse, privatAdr, adrVises) },
+        kontakt: kontakt && { navn: kontakt.navn, adresser: kontakt.adresser },
+        kontrol: { kontakt: kontrolKontakt(kontakt, entra.adresse, privatAdr, adrVises), tlf: kontrolTlf(entra, privatTlf, tlfVises), adresse: kontrolAdr(entra.adresse, privatAdr, adrVises) },
         plan: { arbejde, privat }
       };
     }).sort((a, b) => a.navn.localeCompare(b.navn, "da"));
