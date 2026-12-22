@@ -41,14 +41,14 @@ async function access(me) {
     for (const [role, id] of Object.entries(GROUPS)) if ((j.value || []).includes(id)) roles.add(role);
   }
   const admin = isPortalAdmin || roles.has("portal_kontakteradmin");
-  const value = { admin, bruger: admin || roles.has("portal_kontakter") };
+  const value = { portalAdmin: isPortalAdmin, admin, bruger: admin || roles.has("portal_kontakter") };
   if (accessCache.size > 500) accessCache.clear();
   accessCache.set(me.userId, { at: Date.now(), value });
   return value;
 }
 
-// Returnerer { email, admin, bruger } eller sætter 401/403/500 og returnerer null.
-async function requireAccess(context, req, { admin = false } = {}) {
+// Returnerer { email, portalAdmin, admin, bruger } eller sætter 401/403/500 og returnerer null.
+async function requireAccess(context, req, { admin = false, portalAdmin = false } = {}) {
   const me = N.getPrincipal(req);
   if (!me) { json(context, 401, { error: "Ikke logget ind" }); return null; }
   let a;
@@ -56,6 +56,7 @@ async function requireAccess(context, req, { admin = false } = {}) {
   catch (e) { json(context, 500, { error: `Kunne ikke slå roller op: ${e.message}` }); return null; }
   if (!a.bruger) { json(context, 403, { error: "Kræver rollen portal_kontakter" }); return null; }
   if (admin && !a.admin) { json(context, 403, { error: "Kræver rollen portal_kontakteradmin" }); return null; }
+  if (portalAdmin && !a.portalAdmin) { json(context, 403, { error: "Kræver rollen portal_admin" }); return null; }
   return { ...a, email: me.email };
 }
 

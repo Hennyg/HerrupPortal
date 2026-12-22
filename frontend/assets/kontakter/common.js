@@ -75,13 +75,15 @@ window.KT = (() => {
     return { open: () => { el.hidden = false; }, close, isOpen: () => !el.hidden };
   }
 
-  // Tjekker adgang på serveren og viser enten #app eller #noAccess
-  async function init(needAdmin, start) {
+  // Tjekker adgang på serveren og viser enten #app eller #noAccess.
+  // need: false | "admin" (kontakteradmin) | "portalAdmin" (portal_admin)
+  async function init(need, start) {
     try {
       const me = await api("/api/kontakter-adgang");
       $("userLine").textContent = me.email;
-      if (needAdmin && !me.admin) throw Object.assign(new Error(), { status: 403 });
+      if (need && !me[need]) throw Object.assign(new Error(), { status: 403 });
       document.querySelectorAll("[data-admin]").forEach(e => { e.hidden = !me.admin; });
+      document.querySelectorAll("[data-portaladmin]").forEach(e => { e.hidden = !me.portalAdmin; });
       $("app").hidden = false;
       start(me);
     } catch (e) {

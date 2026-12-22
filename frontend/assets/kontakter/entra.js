@@ -171,7 +171,7 @@
     });
   }
 
-  KT.init(true, () => {
+  KT.init("admin", () => {
     KT.search($("q"), renderList);
     $("type").addEventListener("change", renderList);
     $("chips").addEventListener("click", e => {
