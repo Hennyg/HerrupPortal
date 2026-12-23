@@ -233,6 +233,8 @@ async function birthdayItems(now = new Date()) {
       type: "fodselsdag",
       overskrift: day.offset === 0 ? "Tillykke med fødselsdagen! 🎉" : `Tillykke på ${day.label}! 🎉`,
       indhold: `${joinNames(names)} har fødselsdag ${day.offset === 0 ? "i dag" : `på ${day.label}`}.`,
+      navne: names,                                   // flag-felterne på forsiden
+      dag: day.offset === 0 ? "" : day.label,         // "lørdag"/"søndag" på en fredag
       hasBody: false
     });
   }

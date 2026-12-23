@@ -36,36 +36,81 @@ async function loadFavorites() {
 }
 
 // ── Nyheder/tips i "Velkommen"-banneret ─────────────────────────────────────
-// Henter alle aktive poster, blander rækkefølgen én gang og roterer hvert 10. sekund.
-// En post markeres kort første gang den ses i denne browser. Hover pauser rotationen.
+// Henter alle aktive poster (nyeste først) og roterer hvert 10. sekund. Oversigten
+// til højre viser de samme poster i samme rækkefølge og markerer den, der vises nu.
+// Holder man musen over en post i oversigten, vises den i det store felt. Hover pauser
+// rotationen. En post markeres kort første gang den ses i denne browser.
+// Fødselsdage er ikke med her – de har deres eget felt med flag ved siden af knapperne.
 let newsRotationTimer = null;
 let newsRotationItems = [];
 let newsRotationIndex = 0;
 
-function shuffleNews(items) {
-  const a = [...items];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
+function newsIcon(item) {
+  return item.type === "tip" ? "💡" : (item.type === "olkassemode" ? "🍺" : "📢");
+}
+
+// ── Oversigten til højre: ét felt pr. nyhed, højst 6 ────────────────────────
+// Er der flere end 6, bliver det sidste felt til "+ N flere nyheder".
+const NEWS_OVERVIEW_MAX = 6;
+
+function renderNewsOverview() {
+  const host = document.getElementById("newsOverview");
+  if (!host) return;
+  const all = newsRotationItems;
+  host.hidden = !all.length;
+  host.closest(".hero")?.classList.toggle("noNews", !all.length);
+
+  const shown = all.length > NEWS_OVERVIEW_MAX ? all.slice(0, NEWS_OVERVIEW_MAX - 1) : all;
+  const rest = all.length - shown.length;
+  host.innerHTML = shown.map((it, i) => {
+    const title = it.overskrift || (it.type === "tip" ? "Tip" : "Nyhed");
+    return `
+      <a class="newsMini" data-i="${i}" href="/nyhed.html?id=${encodeURIComponent(it.id)}" title="${esc([title, it.indhold].filter(Boolean).join(" – "))}">
+        <span class="newsMiniIcon" aria-hidden="true">${newsIcon(it)}</span>
+        <span class="newsMiniText"><b>${esc(title)}</b><span>${esc(it.indhold || "")}</span></span>
+      </a>`;
+  }).join("") + (rest ? `<a class="newsMini newsMiniMore" href="/nyheder.html">+ ${rest} flere nyheder</a>` : "");
+
+  host.querySelectorAll("[data-i]").forEach(a => {
+    const show = () => {
+      newsRotationIndex = Number(a.dataset.i);
+      showNewsItem(newsRotationItems[newsRotationIndex]);
+    };
+    a.addEventListener("mouseenter", show);
+    a.addEventListener("focus", show);
+  });
+}
+
+function markNewsOverview(item) {
+  document.querySelectorAll("#newsOverview [data-i]").forEach(a =>
+    a.classList.toggle("active", newsRotationItems[Number(a.dataset.i)] === item));
+}
+
+// ── Fødselsdage: ét felt med flag pr. fødselar (ikke klikbart) ──────────────
+// Flaget er tegnet som SVG, fordi Windows ikke viser flag-emojis.
+const FLAG_SVG = `<svg class="bdFlag" viewBox="0 0 37 28" aria-hidden="true"><rect width="37" height="28" rx="2" fill="#c8102e"/><path d="M12 0h4v28h-4zM0 12h37v4H0z" fill="#fff"/></svg>`;
+
+function renderBirthdays(items) {
+  const host = document.getElementById("birthdayBoxes");
+  if (!host) return;
+  host.innerHTML = items.flatMap(it => (it.navne || []).map(navn => `
+    <div class="bdBox" title="${esc(`${navn} har fødselsdag ${it.dag ? `på ${it.dag}` : "i dag"}`)}">
+      ${FLAG_SVG}<span>${esc(navn)}${it.dag ? ` <small>(${esc(it.dag)})</small>` : ""}</span>
+    </div>`)).join("");
 }
 
 function showNewsItem(item) {
   const title = document.getElementById("newsTitle");
   const text = document.getElementById("newsTip");
-  const hero = title?.closest(".hero");
   if (!title || !text || !item) return;
 
-  const isBirthday = item.type === "fodselsdag";
-  const icon = isBirthday ? "🎂" : (item.type === "tip" ? "💡" : (item.type === "olkassemode" ? "🍺" : "📢"));
+  const icon = newsIcon(item);
   title.textContent = item.overskrift || (item.type === "tip" ? "Tip" : "Nyhed");
   text.textContent = `${icon} ${item.indhold || ""}`.trim();
 
   // Hele tile'n er klikbar til nyheden (se wireNewsTile)
-  // Fødselsdage har ingen nyhedsside, så tile'n er ikke klikbar for dem.
   const tile = document.getElementById("newsTile");
-  if (tile && item.id && !isBirthday) {
+  if (tile && item.id) {
     tile.dataset.href = `/nyhed.html?id=${encodeURIComponent(item.id)}`;
     tile.classList.add("clickable");
     tile.setAttribute("role", "link");
@@ -80,7 +125,7 @@ function showNewsItem(item) {
   }
 
   // "Læs mere" når nyheden har en længere tekst eller en video
-  if (!isBirthday && (item.hasBody || item.videourl)) {
+  if (item.hasBody || item.videourl) {
     const a = document.createElement("a");
     a.className = "newsReadMore";
     a.href = `/nyhed.html?id=${encodeURIComponent(item.id)}`;
@@ -89,17 +134,19 @@ function showNewsItem(item) {
     text.appendChild(a);
   }
 
-  if (hero && item.id) {
+  markNewsOverview(item);
+
+  if (tile && item.id) {
     const key = `herrup-news-seen-${item.id}`;
     let seen = false;
     try { seen = localStorage.getItem(key) === "1"; } catch {}
-    hero.classList.remove("newsFirstSeen");
+    tile.classList.remove("newsFirstSeen");
     if (!seen) {
       // Genstart animationen hvis to usete poster vises efter hinanden.
-      void hero.offsetWidth;
-      hero.classList.add("newsFirstSeen");
+      void tile.offsetWidth;
+      tile.classList.add("newsFirstSeen");
       try { localStorage.setItem(key, "1"); } catch {}
-      setTimeout(() => hero.classList.remove("newsFirstSeen"), 2400);
+      setTimeout(() => tile.classList.remove("newsFirstSeen"), 2400);
     }
   }
 }
@@ -156,16 +203,13 @@ async function loadNewsOrTip() {
     const data = await r.json();
     if (window.HerrupTicker) window.HerrupTicker.render(data?.banners || []);
     const items = Array.isArray(data?.items) ? data.items : [];
-    if (!items.length) {
-      if (data?.error) console.warn("/api/tips:", data.error);
-      return;
-    }
+    if (data?.error) console.warn("/api/tips:", data.error);
 
-    // Fødselsdage (type "fodselsdag") vises altid først, resten blandes
-    const birthdays = items.filter(i => i.type === "fodselsdag");
-    const others = items.filter(i => i.type !== "fodselsdag");
-    newsRotationItems = [...birthdays, ...shuffleNews(others)];
+    renderBirthdays(items.filter(i => i.type === "fodselsdag"));
+    newsRotationItems = items.filter(i => i.type !== "fodselsdag");
     newsRotationIndex = 0;
+    renderNewsOverview();
+    if (!newsRotationItems.length) return;
     showNewsItem(newsRotationItems[0]);
     scheduleNewsRotation();
     wireNewsTile();
@@ -872,7 +916,7 @@ function renderTileHTML(it) {
   return tileEl.outerHTML;
 }
 
-// Nyheds-tiles i toppen (til højre for nyhederne) – for alle.
+// Nyheds-knapperne i toppen (under nyheden) – for alle.
 // Redaktører/admin ser desuden et tal på "Nyheder", når nyheder venter på godkendelse.
 const NEWS_EDITOR_ROLES = ["portal_admin", "portal_hp_nyheder", "portal_hp_nyheder_redaktør", "portal_hp_nyheder_redaktor", "portal_herrup_portal_admin"];
 
@@ -920,17 +964,17 @@ async function linkLatestOlkassemode() {
   } catch { /* behold listen som link */ }
 }
 
-// Toplinjen: kun højre boks bruges – "Sidste Ølkassemøde" og "Nyheder".
+// Knapperne under nyheden: "Sidste Ølkassemøde" og "Nyheder".
 // (Primær-boks 1/2 fra Admin vises ikke længere her.)
 function renderPrimaryBoxes(items, roles = []) {
-  const right = document.getElementById("primaryBoxRight");
-  if (!right) return;
+  const host = document.getElementById("newsButtons");
+  if (!host) return;
 
   const isEditor = roles.some(r => NEWS_EDITOR_ROLES.includes(r));
 
-  right.innerHTML = `<div class="primaryStack">${
+  host.innerHTML = `${
     renderNewsTileHTML("/nyheder.html?type=olkassemode", "🍺", "Sidste Ølkassemøde", "", "olkassemodeTile")}${
-    renderNewsTileHTML("/nyheder.html", "📰", "Nyheder", isEditor ? "newsPendingBadge" : "")}</div>`;
+    renderNewsTileHTML("/nyheder.html", "📰", "Nyheder", isEditor ? "newsPendingBadge" : "")}`;
 
   linkLatestOlkassemode();
   if (isEditor) loadPendingNewsBadge();
@@ -1278,6 +1322,3 @@ function renderSections(items, myFavItems) {
   syncClearBtn();
   render();
 })();
-
-
-

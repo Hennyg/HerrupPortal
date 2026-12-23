@@ -65,9 +65,38 @@
       @supports (height:100dvh) { .helpModal { height:100dvh; } }
       .helpBody { padding-bottom:calc(2rem + env(safe-area-inset-bottom, 0px)); }
     }
-    /* ── Toplinjen: nyhederne fylder hele bredden, tiles kun til højre ─────── */
-    .hero { grid-template-columns: minmax(0,1fr) minmax(190px,auto); }
-    @media (max-width: 720px) { .hero { grid-template-columns: 1fr; } }
+    /* ── Toplinjen: nyheden med knapper til venstre, oversigten til højre ──── */
+    .hero { grid-template-columns: minmax(0,1fr) 320px; align-items:start; }
+    .hero.noNews { grid-template-columns: minmax(0,1fr); }
+    @media (max-width: 900px) { .hero, .hero.noNews { grid-template-columns: minmax(0,1fr); } }
+
+    /* Knapperne og fødselsdagene under nyheden */
+    .heroButtons { display:flex; flex-wrap:wrap; justify-content:center; gap:.5rem; }
+    #newsButtons, #birthdayBoxes { display:contents; }
+    .heroButtons .primaryTile { box-sizing:border-box; min-height:48px; justify-content:center; }
+    .bdBox { box-sizing:border-box; min-height:48px; display:flex; align-items:center; gap:.6rem; padding:.4rem 1rem;
+             border:1px solid #fecaca; background:#fff5f5; border-radius:10px; font-weight:700; font-size:.92rem; cursor:default; }
+    .bdBox small { font-weight:500; color:#6b7280; }
+    .bdFlag { width:29px; height:22px; flex:0 0 auto; box-shadow:0 1px 2px rgba(0,0,0,.25); border-radius:2px; }
+
+    /* Oversigten: ét felt pr. nyhed. Den markerede er den, der vises lige nu */
+    .newsOverview { display:flex; flex-direction:column; gap:6px; }
+    .newsOverview[hidden] { display:none; }
+    .newsMini { display:flex; align-items:center; gap:.6rem; box-sizing:border-box; min-height:46px; padding:.3rem .7rem;
+                border:1px solid #e5e7eb; border-left:4px solid #e5e7eb; border-radius:8px; background:#fff;
+                text-decoration:none; color:inherit; transition:background .15s, border-color .15s; }
+    .newsMini:hover, .newsMini.active { background:#f0f9fa; border-left-color:var(--nav-accent); }
+    .newsMini:focus-visible { outline:2px solid var(--nav-accent); outline-offset:1px; }
+    .newsMiniIcon { flex:0 0 auto; font-size:1.05rem; }
+    .newsMiniText { min-width:0; display:flex; flex-direction:column; line-height:1.3; }
+    .newsMiniText > * { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .newsMiniText b { font-size:.88rem; color:var(--heading); }
+    .newsMiniText span { font-size:.78rem; color:#6b7280; }
+    .newsMiniMore { justify-content:center; color:var(--nav-accent); font-weight:600; font-size:.88rem; }
+
+    /* Første gang en nyhed ses: kun nyhedsfeltet blinker, ikke hele toplinjen */
+    .newsTile.newsFirstSeen { animation:newsFirstSeenPulse .8s ease-in-out 3; }
+    @media (prefers-reduced-motion: reduce) { .newsTile.newsFirstSeen { animation:none; } }
     /* ── Ølkassemøde-bjælken: samme bredde som nyheden, dobbelt højde ──────── */
     .tileTicker { max-width:none; margin:0; }
     .tileTicker .newsTicker { min-height:60px; font-size:1.05rem; }
@@ -114,8 +143,12 @@
 </div>
 <button type="button" class="newsArrow off" id="newsNext" aria-label="Næste nyhed" title="Næste">&#8250;</button>
 </div>
+<div class="heroButtons">
+<div id="newsButtons"></div>
+<div id="birthdayBoxes"></div>
 </div>
-<div id="primaryBoxRight" class="primaryBox"></div>
+</div>
+<nav class="newsOverview" id="newsOverview" aria-label="Oversigt over nyheder" hidden></nav>
 </div>
 
 <div class="panel">
@@ -150,7 +183,7 @@
 <ul>
 <li><b>Søg</b> – skriv i søgefeltet for at finde apps og links. Søgningen finder også kolleger i personalelisten og kunder i kundelisten. Du kan også filtrere på kategori og gruppe.</li>
 <li><b>Mine favoritter</b> – tryk på stjernen ved et link for at gøre det til en favorit. Det er de samme favoritter, som du finder under Lely favoritter på din pc, og de følger dig på pc, telefon og tablet.</li>
-<li><b>Nyheder</b> – de seneste nyheder vises øverst. Brug pilene til at bladre, eller åbn Nyheder for at se alle.</li>
+<li><b>Nyheder</b> – de seneste nyheder vises øverst. Til højre er en oversigt: hold musen over en nyhed for at se den i det store felt, eller klik for at læse den. Har en kollega fødselsdag, vises navnet med et flag under nyheden.</li>
 <li><b>Åbn på telefon</b> – scan koden og vælg "Føj til hjemmeskærm", så har du portalen som en app på telefonen.</li>
 </ul>
 </details>
@@ -235,7 +268,7 @@
 
 <script src="/assets/entraCache.js?v=20260925-warm"></script>
 <script src="/assets/newsTicker.js?v=20261217-hoej"></script>
-<script src="/assets/app.js?v=20261208-hero"></script>
+<script src="/assets/app.js?v=20261223-oversigt"></script>
 
 <script>
 // Hent medarbejderliste og vagt/ferieplan i baggrunden, når forsiden er
@@ -258,6 +291,3 @@ console.warn("SW register failed", e);
 </script>
 </body>
 </html>
-
-
-
